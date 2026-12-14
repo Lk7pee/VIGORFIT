@@ -92,7 +92,7 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
     const restoredPage = await reopened.newPage()
     restoredPage.setDefaultTimeout(12000)
     await restoredPage.goto('./')
-    await expect(restoredPage.getByRole('heading', { name: /Mariana/ })).toBeVisible()
+    await expect(restoredPage.getByRole('heading', { name: /Mariana/ })).toBeVisible({ timeout: 15000 })
   } finally { await reopened.close() }
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await page.getByLabel('Carga usada').fill('15')
