@@ -83,7 +83,7 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
   await page.reload()
   await expect(page.getByRole('heading', { name: /Mariana/ })).toBeVisible()
   const savedSession = await page.evaluate(() => Object.entries(localStorage))
-  expect(savedSession.some(([key]) => key.endsWith('-auth-token'))).toBe(true)
+  expect(savedSession.some(([key]) => key.startsWith('vigor-fit-auth:'))).toBe(true)
   const reopened = await browser.newContext({ baseURL: 'http://127.0.0.1:4173/vigor-fit/' })
   try {
     await reopened.addInitScript((items) => {
