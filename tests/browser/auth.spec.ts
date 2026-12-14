@@ -18,6 +18,19 @@ function client(key: string) {
   return createClient(api, key, { auth: { persistSession: false, autoRefreshToken: false } })
 }
 
+async function clearIntegrationAccounts() {
+  const admin = client(runtime)
+  const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 })
+  if (error) throw error
+  const isTestAccount = (email: string) => email === 'gualbertofilipe13@gmail.com' || /^(other|blocked)-[\da-f-]+@example\.com$/i.test(email)
+  for (const user of data.users) {
+    if (user.email && isTestAccount(user.email)) {
+      const deleted = await admin.auth.admin.deleteUser(user.id)
+      if (deleted.error) throw deleted.error
+    }
+  }
+}
+
 async function enter(page: Page, email: string, pass: string, fromWelcome = false) {
   if (fromWelcome) await page.getByRole('link', { name: /Já tenho uma conta/ }).click()
   else await page.goto('./#/entrar')
@@ -50,6 +63,7 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
   test.setTimeout(110000)
   page.setDefaultTimeout(12000)
   const email = 'gualbertofilipe13@gmail.com'
+  await clearIntegrationAccounts()
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('./#/criar-conta')
@@ -68,10 +82,13 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
   await expect.poll(async () => await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
   await page.reload()
   await expect(page.getByRole('heading', { name: /Mariana/ })).toBeVisible()
-  const reopened = await browser.newContext({
-    baseURL: 'http://127.0.0.1:4173/vigor-fit/', storageState: await context.storageState(),
-  })
+  const savedSession = await page.evaluate(() => Object.entries(localStorage))
+  expect(savedSession.some(([key]) => key.endsWith('-auth-token'))).toBe(true)
+  const reopened = await browser.newContext({ baseURL: 'http://127.0.0.1:4173/vigor-fit/' })
   try {
+    await reopened.addInitScript((items) => {
+      for (const [key, value] of items) localStorage.setItem(key, value)
+    }, savedSession)
     const restoredPage = await reopened.newPage()
     await restoredPage.goto('./')
     await expect(restoredPage.getByRole('heading', { name: /Mariana/ })).toBeVisible()
@@ -167,6 +184,7 @@ test('migração consentida e isolamento de dados e fotos entre contas', async (
   page.setDefaultTimeout(12000)
   const admin = client(runtime)
   const email = 'gualbertofilipe13@gmail.com'
+  await clearIntegrationAccounts()
   const otherEmail = `other-${randomUUID()}@example.com`
   const thirdEmail = `blocked-${randomUUID()}@example.com`
   const owner = await client(publishable).auth.signUp({ email, password, options: { data: { display_name: accountName } } })
