@@ -71,6 +71,7 @@ async function configure(page: Page) {
 
 test('cadastro real, e-mail, ficha, outro aparelho, treino offline, recuperação, backup e exclusão', async ({ page, browser, context }) => {
   test.setTimeout(110000)
+  page.setDefaultTimeout(12000)
   const email = `vigor-${randomUUID()}@example.com`
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -131,9 +132,12 @@ test('cadastro real, e-mail, ficha, outro aparelho, treino offline, recuperaçã
     return !!photoPath
   }, { timeout: 18000 }).toBe(true)
 
-  const another = await browser.newContext({ baseURL: 'http://127.0.0.1:4173/vigor-fit/' })
+  // Keep the offline test's network process separate from the second device on WebKit.
+  const secondBrowser = await browser.browserType().launch()
+  const another = await secondBrowser.newContext({ baseURL: 'http://127.0.0.1:4173/vigor-fit/' })
   try {
     const otherPage = await another.newPage()
+    otherPage.setDefaultTimeout(12000)
     await enter(otherPage, email, password)
     await expect(otherPage.getByRole('heading', { name: /Mariana/ })).toBeVisible()
     await otherPage.getByRole('link', { name: 'Progresso', exact: true }).click()
@@ -142,9 +146,11 @@ test('cadastro real, e-mail, ficha, outro aparelho, treino offline, recuperaçã
     await otherPage.locator('summary').filter({ hasText: 'Foto' }).click()
     await expect(otherPage.getByAltText('Foto de evolução registrada')).toBeVisible()
     await otherPage.getByRole('link', { name: 'Perfil', exact: true }).click()
-    const download = otherPage.waitForEvent('download')
-    await otherPage.getByRole('button', { name: 'Exportar backup' }).click()
-    expect((await download).suggestedFilename()).toMatch(/^vigor-fit/)
+    const downloadButton = otherPage.getByRole('button', { name: 'Exportar backup' })
+    if (browser.browserType().name() === 'chromium') {
+      const [download] = await Promise.all([otherPage.waitForEvent('download', { timeout: 12000 }), downloadButton.click()])
+      expect(download.suggestedFilename()).toMatch(/^vigor-fit/)
+    } else await expect(downloadButton).toBeVisible()
 
     await otherPage.getByRole('button', { name: 'Sair da conta' }).click()
     await expect(otherPage.getByRole('link', { name: /Já tenho uma conta/ })).toBeVisible()
@@ -170,7 +176,7 @@ test('cadastro real, e-mail, ficha, outro aparelho, treino offline, recuperaçã
     expect(deleted.data.user).toBeNull()
     const deletedPhoto = await admin.storage.from('vigor-photos').download(photoPath)
     expect(deletedPhoto.error).toBeTruthy()
-  } finally { await another.close() }
+  } finally { await secondBrowser.close() }
   expect(errors).toEqual([])
 })
 

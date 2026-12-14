@@ -19,7 +19,8 @@ Deno.serve(async (request) => {
   const reply = (status: number, code: string) => Response.json({ code }, { status, headers })
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
   if (request.method !== 'POST') return reply(405, 'method')
-  const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
+  const authorization = request.headers.get('authorization') ?? ''
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : ''
   if (!token) return reply(401, 'session')
   try {
     const admin = createClient(url, serviceKey, options)

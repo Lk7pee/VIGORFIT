@@ -122,5 +122,6 @@ test('entrada, acesso e dashboard cabem nas larguras móveis e desktop', async (
   await page.getByRole('link', { name: 'Voltar à entrada' }).click()
   await page.getByRole('link', { name: /Conhecer o aplicativo/ }).click()
   await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
