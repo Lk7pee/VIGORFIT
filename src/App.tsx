@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Activity, BarChart3, CircleUserRound, Dumbbell, House, Sparkles, UserRound, WifiOff, Zap } from 'lucide-react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { AccountPanel, LogoutButton, Migration } from './AccountPanel'
-import { AuthPage, PublicFrame, Resend, Welcome } from './AuthPage'
+import { AuthPage, PasswordHelp, PublicFrame, Welcome } from './AuthPage'
 import { Body, Progress } from './Progress'
 import { CardioPage, Mobility } from './Complementary'
 import { Recommend } from './Recommend'
@@ -16,7 +16,7 @@ import { allowedWorkout, createDemo, startDraft } from './training'
 import { useAccess, type Account } from './useAccess'
 import { useAccountData } from './useAccountData'
 import { downloadBackup } from './storage'
-import { appBase, emailAuthAvailable } from './supabase'
+import { appBase } from './supabase'
 
 const links = [
   { to: '/', label: 'Início', icon: House },
@@ -25,17 +25,6 @@ const links = [
   { to: '/vigor-ai', label: 'Vigor AI', icon: Sparkles },
   { to: '/perfil', label: 'Perfil', icon: UserRound },
 ]
-const demoKey = `vigor-fit-demo:${appBase.pathname}`
-
-function demoPreference(value?: boolean) {
-  try {
-    if (value === undefined) return sessionStorage.getItem(demoKey) === 'yes'
-    if (value) sessionStorage.setItem(demoKey, 'yes')
-    else sessionStorage.removeItem(demoKey)
-  } catch { /* Demo remains available in memory. */ }
-  return false
-}
-
 function SummaryRoute({ data }: { data: Snapshot }) {
   const { id } = useParams()
   return <SessionSummary data={data} id={id ?? ''} />
@@ -59,7 +48,7 @@ function DemoWorkspace({ close }: { close(): void }) {
     return true
   }} demoExit={close} profile={<section className="panel form-panel">
     <h2>Perfil de demonstração</h2><p className="muted">Experimente os treinos e registros com os dados fictícios desta sessão.</p>
-    {emailAuthAvailable ? <Link className="button primary" to="/criar-conta">Criar minha conta</Link> : <p className="notice">O cadastro será habilitado após a validação do envio de e-mails.</p>}
+    <Link className="button primary" to="/criar-conta">Criar minha conta</Link>
   </section>} />
 }
 
@@ -168,24 +157,22 @@ export default function App() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { account, loading, accessError } = useAccess()
-  const [demo, setDemo] = useState(() => demoPreference())
-  const clearDemo = () => { demoPreference(false); setDemo(false) }
-  const authRoute = ['/criar-conta', '/entrar', '/recuperar', '/confirmar', '/redefinir', '/reenviar'].includes(pathname)
+  const [demo, setDemo] = useState(false)
+  const openDemo = useCallback(() => setDemo(true), [])
+  const clearDemo = () => setDemo(false)
+  const authRoute = ['/criar-conta', '/entrar', '/recuperar'].includes(pathname)
   useEffect(() => {
-    if (account || authRoute) { demoPreference(false); setDemo(false) }
+    if (account || authRoute) setDemo(false)
   }, [account, authRoute])
 
   if (authRoute) return <Routes>
     <Route path="/criar-conta" element={account ? <Navigate to="/" replace /> : <AuthPage key={pathname} mode="signup" />} />
     <Route path="/entrar" element={account ? <Navigate to="/" replace /> : <AuthPage key={pathname} mode="login" />} />
-    <Route path="/recuperar" element={<AuthPage key={pathname} mode="forgot" />} />
-    <Route path="/confirmar" element={<AuthPage key={pathname} mode="confirm" />} />
-    <Route path="/redefinir" element={<AuthPage key={pathname} mode="reset" />} />
-    <Route path="/reenviar" element={<Resend />} />
+    <Route path="/recuperar" element={<PasswordHelp />} />
   </Routes>
   if (loading) return <Loading>Verificando a sessão…</Loading>
   if (account) return <AccountWorkspace key={account.id} account={account} accessError={accessError} />
-  if (pathname === '/demonstracao') return <DemoEntrance open={() => { demoPreference(true); setDemo(true) }} />
+  if (pathname === '/demonstracao') return <DemoEntrance open={openDemo} />
   if (demo) return <DemoWorkspace close={() => { clearDemo(); navigate('/', { replace: true }) }} />
   return pathname === '/' ? <Welcome /> : <Navigate to="/" replace />
 }

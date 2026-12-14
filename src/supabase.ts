@@ -2,7 +2,6 @@ import { createClient, type AuthError } from '@supabase/supabase-js'
 
 const rawUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
-export const emailAuthAvailable = import.meta.env.VITE_EMAIL_AUTH_VERIFIED === 'true'
 export const appBase = new URL('.', document.baseURI)
 export const sessionKey = `vigor-fit-auth:${appBase.pathname}`
 

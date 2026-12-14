@@ -28,7 +28,7 @@ pnpm exec playwright install chromium webkit
 pnpm run test:browser
 ```
 
-A suíte inclui Chromium e WebKit com configuração de iPhone. A integração completa é executada em CI com Supabase CLI 3.6, PostgreSQL, Auth, Storage, Mailpit e Edge Runtime reais. A captura de e-mail no Mailpit vale apenas para teste. Instalação pela tela inicial e comportamento com o iPhone bloqueado ainda exigem teste no aparelho.
+A suíte inclui Chromium e WebKit com configuração de iPhone. A integração completa é executada em CI com Supabase CLI 3.6, PostgreSQL, Auth, Storage e Edge Runtime. O cadastro e a sessão não dependem de envio de e-mail. Instalação pela tela inicial e comportamento com o iPhone bloqueado ainda exigem teste no aparelho.
 
 ## Publicar no GitHub Pages
 
@@ -37,7 +37,7 @@ O projeto está em [Lk7pee/VIGORFIT](https://github.com/Lk7pee/VIGORFIT), com pr
 1. Para publicar uma cópia, escolha um repositório público e selecione **GitHub Actions** em **Settings → Pages → Build and deployment**.
 2. O workflow **Validar e publicar Vigor Fit** roda testes unitários, testes de navegador com e sem Supabase de integração e gera `dist/`. O deploy exige a URL HTTPS e a chave publicável reais do Supabase nas variáveis do repositório. O endereço aparece no ambiente `github-pages`. [Configuração da origem de publicação](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
-O site pode publicar a tela de boas-vindas e o modo demonstração enquanto o remetente de e-mail aguarda configuração. Sem `VIGOR_PUBLIC_EMAIL_VERIFIED=true`, cadastro, reenvio de confirmação e recuperação de senha ficam bloqueados com um aviso; o login de contas existentes continua habilitado quando o Supabase público está configurado. Marque a variável como `true` somente após testar o recebimento real de confirmação e recuperação em produção.
+O workflow publica o aplicativo depois que os testes passam. O deploy não depende de serviço de e-mail.
 
 O Vite usa base relativa e as rotas ficam após `#`. O manifesto e o service worker ficam no mesmo diretório do app, com escopo restrito à subpasta em que foram publicados. Conteúdo e fontes essenciais são incluídos no cache durante o primeiro acesso online. Depois de uma atualização, feche as abas e reabra o app para que o novo cache seja ativado. [Guia de publicação do Vite](https://vite.dev/guide/static-deploy.html).
 
@@ -55,11 +55,12 @@ Abra o endereço publicado no Safari. Use **Compartilhar → Adicionar à Tela d
 
 ## Supabase e autenticação
 
-O build recebe `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`. A chave publicável pode ir ao navegador. `VITE_EMAIL_AUTH_VERIFIED` habilita cadastro e recuperação somente depois da validação do SMTP; por padrão, essas ações ficam indisponíveis. Credenciais privilegiadas pertencem ao ambiente da Edge Function e nunca ao build. Sem a configuração pública, o aplicativo informa que a autenticação está indisponível.
+O build recebe `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`. A chave publicável pode ir ao navegador. Credenciais privilegiadas pertencem ao ambiente das Edge Functions e nunca ao build. Sem a configuração pública, o aplicativo informa que a autenticação está indisponível.
 
 - A migração `supabase/migrations/20261214090000_vigor_snapshots.sql` cria o registro versionado por usuário, as políticas RLS para leitura, criação, edição e exclusão e a função de gravação com controle de concorrência. O bucket `vigor-photos` é privado. As políticas limitam os objetos ao diretório do usuário e as fotos são baixadas com autorização, sem links públicos.
-- A URL do aplicativo em produção é `https://lk7pee.github.io/VIGORFIT/`. Os templates de `supabase/templates/` apontam para `#/confirmar` e `#/redefinir` e usam tokens de uso único. O app remove o token da URL antes de verificar a solicitação.
-- A confirmação de e-mail e a recuperação usam Supabase Auth. A entrega pública requer SMTP transacional autorizado. O remetente padrão do Supabase atende apenas endereços de membros da equipe do projeto. [Configuração de SMTP do Supabase](https://supabase.com/docs/guides/auth/auth-smtp).
+- A migração `supabase/migrations/20261214130000_private_two_account_auth.sql` cria uma política privada do Supabase Auth: primeiro permite o endereço da proprietária, depois apenas mais uma conta; uma trava transacional impede cadastros concorrentes acima do limite. O gancho é executado pelo servidor e a tabela privada não pode ser lida pelo aplicativo.
+- A confirmação de e-mail fica desativada. O cadastro retorna uma sessão e leva direto ao perfil; o SDK mantém a sessão no navegador. Cada registro continua protegido por RLS e pertence ao `auth.uid()` da conta.
+- A URL do aplicativo em produção é `https://lk7pee.github.io/VIGORFIT/`. Não há envio de e-mails de cadastro ou recuperação. Cada pessoa pode alterar a própria senha em Perfil. Para senha esquecida, a pessoa responsável redefine a senha do usuário pelo painel administrativo do Supabase; depois, o usuário deve alterá-la dentro do aplicativo.
 - A Edge Function `delete-account` verifica a sessão e a senha atual antes de remover fotos e excluir a conta Auth. A exclusão do registro do atleta ocorre por chave estrangeira. O frontend envia apenas a solicitação do titular e não recebe credenciais privilegiadas.
 
 ## Dados e privacidade

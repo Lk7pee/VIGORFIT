@@ -7,39 +7,15 @@ const live = process.env.VIGOR_AUTH_TESTS === '1'
 const api = process.env.VITE_SUPABASE_URL ?? ''
 const publishable = process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? ''
 const runtime = process.env.VIGOR_TEST_SERVICE_ROLE ?? ''
-const mailpit = process.env.VIGOR_TEST_MAILPIT ?? ''
 const password = 'Vigor-Teste-forte-928!'
 const newPassword = 'Vigor-Teste-novo-715!'
 const accountName = 'Mariana Teste'
 
-test.skip(!live, 'Requer a instância de integração do Supabase, o Mailpit e as chaves do ambiente de teste.')
+test.skip(!live, 'Requer a instância local de integração do Supabase e as chaves do ambiente de teste.')
 
 function client(key: string) {
   if (!['localhost', '127.0.0.1'].includes(new URL(api).hostname)) throw new Error('O teste de segurança usa somente o Supabase local.')
   return createClient(api, key, { auth: { persistSession: false, autoRefreshToken: false } })
-}
-
-async function linkFor(email: string, kind: 'confirmar' | 'redefinir') {
-  let result = ''
-  await expect.poll(async () => {
-    const response = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent('to:' + email)}`)
-    if (!response.ok) return false
-    const { messages } = await response.json()
-    for (const { ID } of messages ?? []) {
-      const emailResponse = await fetch(`${mailpit}/api/v1/message/${ID}`)
-      if (!emailResponse.ok) continue
-      const { HTML } = await emailResponse.json()
-      const match = String(HTML).match(new RegExp(`href="([^"]*#/${kind}\\?token_hash=[^"]+)"`))
-      if (match) {
-        const link = new URL(match[1])
-        if (link.origin !== 'http://127.0.0.1:4173' || link.pathname !== '/vigor-fit/') throw new Error('O e-mail escapou da URL de teste.')
-        result = link.href
-        return true
-      }
-    }
-    return false
-  }, { timeout: 20000 }).toBe(true)
-  return result
 }
 
 async function enter(page: Page, email: string, pass: string, fromWelcome = false) {
@@ -70,10 +46,10 @@ async function configure(page: Page) {
   await expect(page.getByRole('heading', { name: /Mariana/ })).toBeVisible()
 }
 
-test('cadastro real, e-mail, ficha, outro aparelho, treino offline, recuperação, backup e exclusão', async ({ page, browser, context }) => {
+test('cadastro privado entra automaticamente, mantém sessão, altera senha, sincroniza e exclui a conta', async ({ page, browser, context }) => {
   test.setTimeout(110000)
   page.setDefaultTimeout(12000)
-  const email = `vigor-${randomUUID()}@example.com`
+  const email = 'gualbertofilipe13@gmail.com'
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('./#/criar-conta')
@@ -87,15 +63,19 @@ test('cadastro real, e-mail, ficha, outro aparelho, treino offline, recuperaçã
   await expect(page.getByRole('alert')).toContainText('senhas devem ser iguais')
   await page.getByLabel('Confirme a senha', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Criar minha conta' }).click()
-  await expect(page.getByText(/Se o endereço puder ser cadastrado/)).toBeVisible()
-  await enter(page, email, password)
-  await expect(page.getByRole('alert')).toContainText('Confirme seu e-mail')
-  await page.goto(await linkFor(email, 'confirmar'))
-  await page.getByRole('button', { name: 'Confirmar e-mail', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Configure seu perfil de atleta' })).toBeVisible()
   await configure(page)
   await expect.poll(async () => await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
   await page.reload()
   await expect(page.getByRole('heading', { name: /Mariana/ })).toBeVisible()
+  const reopened = await browser.newContext({
+    baseURL: 'http://127.0.0.1:4173/vigor-fit/', storageState: await context.storageState(),
+  })
+  try {
+    const restoredPage = await reopened.newPage()
+    await restoredPage.goto('./')
+    await expect(restoredPage.getByRole('heading', { name: /Mariana/ })).toBeVisible()
+  } finally { await reopened.close() }
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await page.getByLabel('Carga usada').fill('15')
   await page.getByLabel('Mantive a técnica').check()
@@ -155,16 +135,17 @@ test('cadastro real, e-mail, ficha, outro aparelho, treino offline, recuperaçã
 
     await otherPage.getByRole('button', { name: 'Sair da conta' }).click()
     await expect(otherPage.getByRole('link', { name: /Já tenho uma conta/ })).toBeVisible()
-    await otherPage.goto('./#/recuperar')
-    await otherPage.getByLabel('E-mail', { exact: true }).fill(email)
-    await otherPage.getByRole('button', { name: 'Enviar link de recuperação' }).click()
-    await expect(otherPage.getByText(/você receberá um e-mail para redefinir/)).toBeVisible()
-    await otherPage.goto(await linkFor(email, 'redefinir'))
-    await otherPage.getByRole('button', { name: 'Verificar link de recuperação' }).click()
-    await otherPage.getByLabel('Nova senha', { exact: true }).fill(newPassword)
-    await otherPage.getByLabel('Confirme a senha', { exact: true }).fill(newPassword)
+    await enter(otherPage, email, password)
+    await expect(otherPage.getByRole('heading', { name: /Mariana/ })).toBeVisible()
+    await otherPage.getByRole('link', { name: 'Perfil', exact: true }).click()
+    await otherPage.getByRole('button', { name: 'Alterar senha' }).click()
+    await otherPage.getByLabel('Senha atual').fill(password)
+    await otherPage.getByLabel('Nova senha').fill(newPassword)
+    await otherPage.getByLabel('Confirme a nova senha').fill(newPassword)
     await otherPage.getByRole('button', { name: 'Salvar nova senha' }).click()
-    await expect(otherPage.getByText('Senha atualizada. Entre com sua nova senha.')).toBeVisible()
+    await expect(otherPage.getByText('Senha atualizada.')).toBeVisible()
+    await otherPage.getByRole('button', { name: 'Sair da conta' }).click()
+    await expect(otherPage.getByRole('link', { name: /Já tenho uma conta/ })).toBeVisible()
     await enter(otherPage, email, newPassword)
     await expect(otherPage.getByRole('heading', { name: /Mariana/ })).toBeVisible()
     await otherPage.getByRole('link', { name: 'Perfil', exact: true }).click()
@@ -185,12 +166,19 @@ test('migração consentida e isolamento de dados e fotos entre contas', async (
   test.setTimeout(60000)
   page.setDefaultTimeout(12000)
   const admin = client(runtime)
-  const email = `owner-${randomUUID()}@example.com`
+  const email = 'gualbertofilipe13@gmail.com'
   const otherEmail = `other-${randomUUID()}@example.com`
-  const owner = await admin.auth.admin.createUser({ email, password, email_confirm: true })
-  const outsider = await admin.auth.admin.createUser({ email: otherEmail, password, email_confirm: true })
-  expect(owner.error ?? outsider.error).toBeNull()
+  const thirdEmail = `blocked-${randomUUID()}@example.com`
+  const owner = await client(publishable).auth.signUp({ email, password, options: { data: { display_name: accountName } } })
+  expect(owner.error).toBeNull()
+  expect(owner.data.session).not.toBeNull()
+  const partner = await client(publishable).auth.signUp({ email: otherEmail, password })
+  expect(partner.error).toBeNull()
+  expect(partner.data.session).not.toBeNull()
+  const third = await client(publishable).auth.signUp({ email: thirdEmail, password })
+  expect(third.error?.message).toMatch(/duas contas/i)
   const uid = owner.data.user!.id
+  const partnerId = partner.data.user!.id
   const legacy = createDemo()
   legacy.profile.demo = undefined
   legacy.profile.name = 'Treino antigo'
@@ -236,4 +224,6 @@ test('migração consentida e isolamento de dados e fotos entre contas', async (
   await enter(page, otherEmail, password, true)
   await expect(page.getByRole('heading', { name: 'Configure seu perfil de atleta' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Dados da versão anterior' })).toHaveCount(0)
+  expect((await admin.auth.admin.deleteUser(uid)).error).toBeNull()
+  expect((await admin.auth.admin.deleteUser(partnerId)).error).toBeNull()
 })

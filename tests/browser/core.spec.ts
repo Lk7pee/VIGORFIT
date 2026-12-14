@@ -19,24 +19,14 @@ test('entrada explícita, páginas protegidas e saída da demonstração', async
   await page.goto('./#/progresso')
   await expect(page.getByRole('heading', { name: /Seu treino.*Sua evolução.*Seu ritmo/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Criar minha conta' }).click()
+  await expect(page.getByRole('heading', { name: 'Crie sua conta' })).toBeVisible()
   if (process.env.VIGOR_AUTH_TESTS === '1') {
-    await page.getByRole('link', { name: 'Criar minha conta' }).click()
-    await expect(page.getByRole('heading', { name: 'Crie sua conta' })).toBeVisible()
     await page.getByRole('button', { name: 'Mostrar senha', exact: true }).click()
     await expect(page.locator('[name=password]')).toHaveAttribute('type', 'text')
   } else {
-    await expect(page.getByRole('button', { name: 'Cadastro temporariamente indisponível' })).toBeDisabled()
-    await expect(page.getByText(/envio de confirmação e recuperação de e-mail ainda não foi validado/)).toBeVisible()
-    await page.goto('./#/criar-conta')
-    await expect(page.getByText(/habilitado após a validação do envio real de e-mails/)).toBeVisible()
-    await expect(page.getByRole('textbox', { name: 'E-mail' })).toHaveCount(0)
-    await page.goto('./#/entrar')
-    await expect(page.getByRole('heading', { name: 'Entre no Vigor Fit' })).toBeVisible()
-    await expect(page.getByText(/A recuperação de senha está temporariamente indisponível/)).toBeVisible()
-    if (process.env.VIGOR_EMAIL_AUTH_TESTS === '1') {
-      await expect(page.getByRole('textbox', { name: 'E-mail' })).toBeEnabled()
-      await expect(page.getByRole('button', { name: 'Entrar' })).toBeEnabled()
-    }
+    await expect(page.getByText(/A autenticação do Vigor Fit ainda não está configurada/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Criar minha conta' })).toBeDisabled()
   }
   await page.getByRole('link', { name: 'Voltar à entrada' }).click()
   await page.getByRole('link', { name: 'Conhecer o aplicativo — modo demonstração' }).click()
@@ -75,13 +65,17 @@ test('sessão demonstração com conclusão parcial, técnica e cronômetro inde
   expect(errors).toEqual([])
 })
 
-test('PWA recarrega offline e mantém a demonstração explícita na subpasta', async ({ page, context }) => {
+test('PWA recarrega offline e não inicia a demonstração automaticamente', async ({ page, context }) => {
   await enterDemo(page)
   const scope = await activeScope(page)
   expect(scope.endsWith('/vigor-fit/')).toBe(true)
   await page.getByRole('link', { name: 'Treinos', exact: true }).click()
   await context.setOffline(true)
   await page.reload()
+  await expect(page.getByRole('heading', { name: /Seu treino.*Sua evolução.*Seu ritmo/ })).toBeVisible()
+  await page.getByRole('link', { name: /modo demonstração/ }).click()
+  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Treinos', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Seus treinos' })).toBeVisible()
   await page.getByRole('button', { name: 'Biblioteca' }).click()
   await expect(page.getByRole('heading', { name: 'Biblioteca de exercícios' })).toBeVisible()
@@ -123,8 +117,7 @@ test('entrada, acesso e dashboard cabem nas larguras móveis e desktop', async (
   await page.goto('./')
   for (const width of [320, 375, 390, 414, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 })
-    if (process.env.VIGOR_AUTH_TESTS === '1') await expect(page.getByRole('link', { name: 'Criar minha conta' })).toBeVisible()
-    else await expect(page.getByRole('button', { name: 'Cadastro temporariamente indisponível' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Criar minha conta' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   }
   await page.setViewportSize({ width: 320, height: 650 })

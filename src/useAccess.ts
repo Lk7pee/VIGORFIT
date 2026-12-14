@@ -44,7 +44,7 @@ export function useAccess() {
         try {
           const response = await client!.auth.getUser(session.access_token)
           if (!stillCurrent(ticket)) return
-          if (response.data.user?.id === session.user.id && response.data.user.email_confirmed_at) {
+          if (response.data.user?.id === session.user.id) {
             next = identity({ ...session, user: response.data.user }, false)
             try { localStorage.setItem(verifiedKey, JSON.stringify({ id: next.id, at: Date.now() })) } catch { /* Online auth is still available. */ }
           } else if (response.error?.name === 'AuthRetryableFetchError') next = timeout()
