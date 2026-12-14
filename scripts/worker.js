@@ -5,7 +5,11 @@ const index = new URL('index.html', self.registration.scope).href
 const assetUrls = new Set(assets.map((file) => new URL(file, self.registration.scope).href))
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(key).then((cache) => cache.addAll(assets.map((url) => new Request(url, { cache: 'reload' })))))
+  event.waitUntil((async () => {
+    const cache = await caches.open(key)
+    await cache.addAll(assets.map((url) => new Request(url, { cache: 'reload' })))
+    await self.skipWaiting()
+  })())
 })
 
 self.addEventListener('activate', (event) => {
