@@ -79,6 +79,15 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
   await page.getByRole('button', { name: 'Criar minha conta' }).click()
   await expect(page.getByRole('heading', { name: 'Configure seu perfil de atleta' })).toBeVisible()
   await configure(page)
+  // Account creation and the onboarding flow save locally first. Wait for the
+  // first remote snapshot before checking that a fresh browser can restore it.
+  const probe = client(publishable)
+  const signIn = await probe.auth.signInWithPassword({ email, password })
+  expect(signIn.error).toBeNull()
+  await expect.poll(async () => {
+    const row = await probe.from('vigor_snapshots').select('payload').maybeSingle()
+    return row.data?.payload.data?.profile?.name ?? ''
+  }, { timeout: 30000 }).toBe(accountName)
   await expect.poll(async () => await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
   await page.reload()
   await expect(page.getByRole('heading', { name: /Mariana/ })).toBeVisible()
@@ -112,9 +121,6 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
   await expect(page.getByText(/8 × 15 kg/)).toBeVisible()
   await context.setOffline(false)
 
-  const probe = client(publishable)
-  const signIn = await probe.auth.signInWithPassword({ email, password })
-  expect(signIn.error).toBeNull()
   await expect.poll(async () => {
     const row = await probe.from('vigor_snapshots').select('payload').maybeSingle()
     return row.data?.payload.data?.sessions.length ?? 0
