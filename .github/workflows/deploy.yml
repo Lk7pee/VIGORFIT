@@ -1,20 +1,19 @@
-name: Publicar Vigor Fit
+name: Validar e publicar Vigor Fit
 
 on:
   push:
+    branches: [main, release/v1.1]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: github-pages
-  cancel-in-progress: false
-
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -25,13 +24,72 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Testar site estático e PWA
+        run: pnpm test:browser
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - name: Iniciar Supabase de integração
+        run: supabase start
+      - name: Testar com Auth, PostgreSQL, Storage, Mailpit e Edge Function
+        shell: bash
+        run: |
+          status_file="$(mktemp)"
+          supabase status -o env > "$status_file"
+          set -a
+          source "$status_file"
+          set +a
+          rm "$status_file"
+          export VITE_SUPABASE_URL="${API_URL:?Supabase local sem URL}"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-${ANON_KEY:?Supabase local sem chave pública}}"
+          export VIGOR_TEST_SERVICE_ROLE="${SERVICE_ROLE_KEY:?Supabase local sem credencial de teste}"
+          export VIGOR_TEST_MAILPIT="${MAILPIT_URL:?Supabase local sem Mailpit}"
+          export VIGOR_AUTH_TESTS=1
+          pnpm build
+          pnpm test:browser
+      - name: Encerrar Supabase de integração
+        if: always()
+        run: if command -v supabase; then supabase stop --no-backup; fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostico-playwright
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  build:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Validar configuração pública
+        run: |
+          [[ "$VITE_SUPABASE_URL" == https://* && "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]] ||
+            { echo 'A publicação requer a URL HTTPS e uma chave publicável do Supabase.'; exit 1; }
+      - run: pnpm build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write

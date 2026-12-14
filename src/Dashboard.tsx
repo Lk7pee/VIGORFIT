@@ -11,12 +11,13 @@ export function Dashboard({ data, start, offline }: { data: Snapshot; start(work
   const total = data.plan.workouts.length
   const percent = total ? Math.round(tally / total * 100) : 0
   const cardio = cardioTarget(profile)
-  const cardioMinutes = data.cardio.filter(({ at }) => at >= monday).reduce((sum, item) => sum + item.minutes, 0)
+  const now = Date.now()
+  const cardioMinutes = data.cardio.filter(({ at }) => at >= monday && at <= now).reduce((sum, item) => sum + item.minutes, 0)
   const sortedMeasures = [...data.measures].sort((a, b) => a.at - b.at)
   const weight = sortedMeasures.at(-1)?.weight ?? profile.weight
   const delta = weight - (sortedMeasures.at(-2)?.weight ?? weight)
   const last = [...data.sessions].filter(({ sets }) => sets.length).sort((a, b) => b.endedAt - a.endedAt)[0]
-  const lastMobility = data.mobility.filter(({ at }) => at >= monday).length
+  const lastMobility = data.mobility.filter(({ at }) => at >= monday && at <= now).length
   const name = profile.demo ? 'atleta' : profile.name.split(/\s+/)[0]
   const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }).format(Date.now())
   const hour = new Date().getHours()
@@ -27,8 +28,8 @@ export function Dashboard({ data, start, offline }: { data: Snapshot; start(work
       <div><p className="eyebrow today"><CalendarDays size={16} aria-hidden="true" />{weekday}</p>
       <h1>{greeting}, <span>{name}!</span></h1>
       <p>{profile.demo ? 'Explore uma ficha de exemplo ou monte a sua.' : `Seu plano de treino · ${data.plan.phase}`}</p></div>
-      <div className="head-actions"><span className="status-tag"><i />{profile.demo ? 'MODO DEMONSTRAÇÃO' : offline ? 'MODO OFFLINE' : 'PERFIL LOCAL'}</span>
-        {profile.demo && <Link to="/configurar" className="button primary">Criar meu perfil<ArrowRight size={17} /></Link>}</div>
+      <div className="head-actions">{profile.demo ? <Link to="/criar-conta" className="button primary">Criar minha conta<ArrowRight size={17} /></Link>
+        : <span className="status-tag"><i />{offline ? 'MODO OFFLINE' : 'PERFIL PESSOAL'}</span>}</div>
     </header>
 
     <div className="hero-grid">

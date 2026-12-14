@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { ArrowLeft, ArrowRight, Check, Download, LockKeyhole, Upload } from 'lucide-react'
-import { catalog, exercisesById, gymEquipment } from './catalog'
+import { catalog, gymEquipment } from './catalog'
 import { equipment, goals, levels, muscles, profileSchema, splits, type Muscle, type Profile, type Snapshot } from './model'
-import { createSnapshot, generatePlan, eligible } from './training'
+import { createSnapshot, generatePlan, safeImportedSnapshot } from './training'
 import { downloadBackup, readBackup } from './storage'
 import { PageTitle } from './ui'
 
@@ -25,6 +25,7 @@ function toggle<T>(list: T[], value: T) {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
 }
 function checkStep(profile: InputProfile, step: number) {
+  if (step === 1 && profile.level === 'returning' && profile.pauseWeeks < 1) return 'Informe o tempo de afastamento em semanas.'
   if (step === 2 && profile.equipment.length > 0 && profile.equipment.every((item) => item === 'machine' || item === 'cable')
     && !gymEquipment.some((item) => profile.equipment.includes(item.equipment) && profile.machines.includes(item.id))) {
     return 'Marque pelo menos um movimento disponível na sua academia.'
@@ -33,22 +34,21 @@ function checkStep(profile: InputProfile, step: number) {
   if (errors.success) return ''
   const issue = errors.error.issues.find(({ path }) => fields[step].includes(path[0] as keyof InputProfile))
   if (!issue) return ''
-  if (issue.path[0] === 'consent') return 'Confirme que você deseja salvar os dados no navegador.'
+  if (issue.path[0] === 'consent') return 'Confirme sua autorização para salvar e sincronizar os dados de treino.'
   if (issue.path[0] === 'equipment' || issue.path[0] === 'name') return issue.message
   return 'Confira os campos obrigatórios e os limites indicados.'
 }
 
-export function ProfilePage({ data, save, setup = false }: { data: Snapshot; save: Save; setup?: boolean }) {
+export function ProfilePage({ data, save, name = '' }: { data: Snapshot | null; save: Save; name?: string }) {
   const navigate = useNavigate()
-  const personal = !data.profile.demo
-  const [form, setForm] = useState<InputProfile>(personal && !setup ? data.profile : initial)
+  const [form, setForm] = useState<InputProfile>(data?.profile ?? { ...initial, name })
   const [step, setStep] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
   const [remove, setRemove] = useState(false)
   const [backup, setBackup] = useState<Snapshot | null>(null)
-  const editing = personal && !setup
+  const editing = !!data
   const put = <K extends keyof InputProfile>(key: K, value: InputProfile[K]) => setForm((before) => ({ ...before, [key]: value }))
   const setNumber = (key: 'age' | 'height' | 'weight' | 'days' | 'minutes' | 'pauseWeeks', min: number, max: number, label: string, increment = '1') =>
     <label>{label}<input type="number" step={increment} min={min} max={max} required
@@ -67,7 +67,7 @@ export function ProfilePage({ data, save, setup = false }: { data: Snapshot; sav
     if (!result.success) { setError('Revise as informações preenchidas nas etapas anteriores.'); return }
     const profile = result.data
     let next = createSnapshot(profile)
-    if (editing) {
+    if (data) {
       const changed = data.profile.weight !== profile.weight || data.profile.height !== profile.height
       const old = data.profile
       const workoutInputsChanged = (['age', 'goal', 'focus', 'level', 'pauseWeeks', 'days', 'minutes', 'equipment', 'machines', 'excluded', 'noBarbell', 'functional', 'restrictions', 'limitedAreas', 'split'] as const)
@@ -92,8 +92,7 @@ export function ProfilePage({ data, save, setup = false }: { data: Snapshot; sav
   }
 
   return <>
-    <PageTitle title={editing ? 'Seu perfil' : 'Crie seu perfil'} subtitle={editing ? 'Atualize suas preferências e gerencie seus dados.' : 'Monte uma ficha que combine com sua rotina e sua academia.'}
-      action={editing ? undefined : <Link to="/" className="button outline">Explorar demonstração</Link>} />
+    <PageTitle title={editing ? 'Seu perfil' : 'Configure seu perfil de atleta'} subtitle={editing ? 'Atualize suas preferências e gerencie seus dados.' : 'Monte uma ficha que combine com sua rotina e sua academia.'} />
     <section className="panel form-panel">
       <ol className="stepper">{steps.map((label, index) => <li key={label}>
         <button type="button" aria-current={index === step ? 'step' : undefined} disabled={index > step}
@@ -150,9 +149,9 @@ export function ProfilePage({ data, save, setup = false }: { data: Snapshot; sav
           <fieldset><legend>Grupos musculares a evitar</legend><div className="checks">{Object.entries(muscles).map(([id, name]) =>
             <label className="check" key={id}><input type="checkbox" checked={form.limitedAreas.includes(id as Muscle)}
               onChange={() => put('limitedAreas', toggle(form.limitedAreas, id as Muscle))} />{name}</label>)}</div></fieldset>
-          <p className="notice"><LockKeyhole size={18} /> Seus dados ficam neste navegador e podem ser acessados por quem usa o mesmo perfil do dispositivo. Você pode copiar ou apagar seus registros aqui.</p>
+          <p className="notice"><LockKeyhole size={18} /> Os registros ficam vinculados à sua conta e têm uma cópia offline neste aparelho. Você pode exportar ou apagar seus dados aqui.</p>
           <label className="check"><input type="checkbox" required checked={form.consent}
-            onChange={(event) => put('consent', event.target.checked)} />Autorizo o armazenamento local dos dados do treino e das medidas que eu registrar.</label>
+            onChange={(event) => put('consent', event.target.checked)} />Autorizo salvar e sincronizar meus dados de treino, medidas e restrições informadas.</label>
         </>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions">
@@ -164,29 +163,20 @@ export function ProfilePage({ data, save, setup = false }: { data: Snapshot; sav
     <section className="panel form-panel data-controls"><h2>Seus dados</h2>
       <p className="muted">O backup inclui os registros corporais e as fotos opcionais. Guarde o arquivo em um local privado.</p>
       <div className="actions">
-        {personal && <button type="button" className="button outline" onClick={() => { downloadBackup(data); setNotice('Backup preparado. Confira os downloads do navegador.') }}><Download size={17} />Exportar backup</button>}
+        {data && <button type="button" className="button outline" onClick={() => { downloadBackup(data); setNotice('Backup preparado. Confira os downloads do navegador.') }}><Download size={17} />Exportar backup</button>}
         <label className="button outline file-button"><Upload size={17} />Selecionar backup<input type="file" aria-label="Selecionar backup"
           accept=".json,application/json" onChange={(event) => { void loadFile(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} /></label>
-        {personal && <button type="button" className="button danger" onClick={() => setRemove(true)}>Excluir dados</button>}
+        {data && <button type="button" className="button danger" onClick={() => setRemove(true)}>Excluir dados</button>}
       </div>
       {notice && <p role="status">{notice}</p>}
       {backup && <div className="notice" role="group" aria-label="Confirmar restauração">
-        <p>Restaurar o perfil de {backup.profile.name}? {personal && 'Os registros deste perfil serão substituídos.'}</p>
+        <p>Restaurar o perfil de {backup.profile.name}? {data && 'Os registros desta conta serão substituídos na próxima sincronização.'}</p>
         <div className="actions"><button className="button outline" onClick={() => setBackup(null)}>Cancelar</button>
           <button className="button primary" onClick={async () => {
-            const safeExercise = ({ exerciseId }: { exerciseId: string }) => {
-              const item = exercisesById.get(exerciseId)
-              return item && eligible(item, backup.profile)
-            }
-            const safeProfile = !backup.profile.restrictions
-            const safeToResume = safeProfile && backup.draft?.workout.exercises.every(safeExercise)
-            const safePlan = safeProfile && backup.plan.workouts.every((workout) => workout.exercises.every(safeExercise))
-            const refreshed = { ...backup, draft: safeToResume ? backup.draft : null,
-              plan: safePlan ? backup.plan : generatePlan(backup.profile, backup.sessions) }
-            if (await save(refreshed)) navigate('/')
+            if (await save(safeImportedSnapshot(backup))) navigate('/')
           }}>Restaurar backup</button></div></div>}
       {remove && <div className="notice" role="group" aria-label="Confirmar exclusão">
-        <p>Apagar perfil, histórico, sessão em andamento e medidas deste navegador?</p>
+        <p>Apagar perfil, histórico, sessão em andamento e medidas desta conta? Os demais aparelhos receberão a exclusão ao sincronizar.</p>
         <div className="actions"><button className="button outline" onClick={() => setRemove(false)}>Cancelar</button>
           <button className="button danger" onClick={async () => { if (await save(null)) navigate('/') }}>Apagar meus dados</button></div></div>}
     </section>

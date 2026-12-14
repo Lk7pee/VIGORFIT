@@ -1,11 +1,11 @@
 import { snapshotSchema, type LocalDataRepository, type Snapshot } from './model'
 
-type Entry = { revision: number; data: Snapshot | null }
-const empty: Entry = { revision: 0, data: null }
+type Entry<T> = { revision: number; data: T | null }
 const store = 'profiles'
 const key = 'local'
 
-export function indexedRepository(name = 'vigor-fit-v1'): LocalDataRepository {
+export function indexedRecords<T>(name: string) {
+  const empty: Entry<T> = { revision: 0, data: null }
   let pending: Promise<IDBDatabase> | undefined
   const open = () => pending ??= new Promise((resolve, reject) => {
     const request = indexedDB.open(name, 1)
@@ -21,13 +21,13 @@ export function indexedRepository(name = 'vigor-fit-v1'): LocalDataRepository {
   return {
     async read() {
       const db = await open()
-      return new Promise<Entry>((resolve, reject) => {
+      return new Promise<Entry<T>>((resolve, reject) => {
         const request = db.transaction(store).objectStore(store).get(key)
         request.onsuccess = () => resolve(request.result ?? empty)
         request.onerror = () => reject(request.error)
       })
     },
-    async write(data, expectedRevision) {
+    async write(data: T | null, expectedRevision: number) {
       const db = await open()
       return new Promise<number>((resolve, reject) => {
         const transaction = db.transaction(store, 'readwrite')
@@ -50,6 +50,10 @@ export function indexedRepository(name = 'vigor-fit-v1'): LocalDataRepository {
       })
     },
   }
+}
+
+export function indexedRepository(name = 'vigor-fit-v1'): LocalDataRepository {
+  return indexedRecords<Snapshot>(name)
 }
 
 export function readBackup(raw: string): Snapshot {

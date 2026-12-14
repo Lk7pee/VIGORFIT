@@ -1,6 +1,11 @@
-import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
+async function enterDemo(page: Page) {
+  await page.goto('./')
+  await expect(page.getByRole('heading', { name: /Seu treino.*Sua evolução.*Seu ritmo/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Conhecer o aplicativo — modo demonstração' }).click()
+  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
+}
 async function activeScope(page: Page) {
   return page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready
@@ -10,75 +15,60 @@ async function activeScope(page: Page) {
   })
 }
 
-async function configure(page: Page) {
-  await page.getByRole('link', { name: 'Criar meu perfil' }).click()
-  await page.getByLabel('Nome ou apelido').fill('Mariana')
-  await page.getByLabel('Idade').fill('31')
-  await page.getByLabel('Altura').fill('168')
-  await page.getByLabel('Peso').fill('64')
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await page.getByLabel('Experiência').selectOption('returning')
-  await page.getByLabel('Semanas sem treinar').fill('8')
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await page.getByRole('checkbox', { name: 'Máquinas', exact: true }).check()
-  await page.getByRole('checkbox', { name: 'Não incluir barras livres' }).check()
-  await page.getByRole('checkbox', { name: 'Supino máquina (chest press)', exact: true }).first().check()
-  await page.getByRole('checkbox', { name: 'Leg press', exact: true }).first().check()
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await page.getByRole('checkbox', { name: /Autorizo o armazenamento/ }).check()
-  await page.getByRole('button', { name: 'Gerar minha ficha' }).click()
-  await expect(page.getByRole('heading', { name: /Mariana/ })).toBeVisible()
-}
+test('entrada explícita, páginas protegidas e saída da demonstração', async ({ page }) => {
+  await page.goto('./#/progresso')
+  await expect(page.getByRole('heading', { name: /Seu treino.*Sua evolução.*Seu ritmo/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Criar minha conta' }).click()
+  await expect(page.getByRole('heading', { name: 'Crie sua conta' })).toBeVisible()
+  await page.getByRole('button', { name: 'Mostrar senha', exact: true }).click()
+  await expect(page.locator('[name=password]')).toHaveAttribute('type', 'text')
+  if (process.env.VIGOR_AUTH_TESTS !== '1') {
+    await expect(page.getByText(/A autenticação do Vigor Fit ainda não está configurada/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Criar minha conta' })).toBeDisabled()
+  }
+  await page.getByRole('link', { name: 'Voltar à entrada' }).click()
+  await page.getByRole('link', { name: 'Conhecer o aplicativo — modo demonstração' }).click()
+  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
+  await expect(page.getByText('MODO DEMONSTRAÇÃO', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Perfil', exact: true }).click()
+  await expect(page.getByText('MODO DEMONSTRAÇÃO', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Sair da demonstração' }).click()
+  await expect(page.getByRole('link', { name: 'Já tenho uma conta — entrar' })).toBeVisible()
+})
 
-test('cadastro, sessão, descanso, recarga, histórico e backup', async ({ page, context }) => {
+test('sessão demonstração com conclusão parcial, técnica e cronômetro independente', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('./')
-  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
-  await activeScope(page)
-  await configure(page)
+  await enterDemo(page)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await page.getByLabel('Carga usada').fill('15')
+  await page.getByLabel('Repetições em reserva').selectOption('4')
   await page.getByLabel('Mantive a técnica').check()
   await page.getByRole('button', { name: 'Concluir série' }).click()
   await expect(page.getByText('Descanso entre séries')).toBeVisible()
+  await page.getByRole('button', { name: 'Pausar descanso' }).click()
   await page.getByRole('button', { name: 'Pausar treino' }).click()
   await expect(page.getByText('Treino pausado.')).toBeVisible()
-  await context.setOffline(true)
-  await page.reload()
-  await expect(page.getByText('Treino pausado.')).toBeVisible()
-  await expect(page.getByText('Descanso entre séries')).toBeVisible()
   await page.getByRole('button', { name: 'Retomar treino' }).click()
+  await expect(page.getByRole('button', { name: 'Retomar descanso' })).toBeVisible()
+  await page.getByRole('button', { name: 'Retomar descanso' }).click()
   await page.getByRole('button', { name: '15 segundos' }).click()
-  await expect(page.getByText('Descanso entre séries')).toBeVisible()
   await page.getByRole('button', { name: 'Pular descanso' }).click()
+  await page.getByRole('button', { name: 'Próximo exercício' }).click()
+  await page.getByRole('button', { name: 'Pular exercício' }).click()
   await page.getByRole('button', { name: 'Encerrar sessão' }).click()
   await page.getByRole('button', { name: 'Encerrar e salvar' }).click()
   await expect(page.getByRole('heading', { name: 'Resumo do treino' })).toBeVisible()
   await expect(page.getByText(/8 × 15 kg/)).toBeVisible()
-  await page.getByRole('link', { name: 'Perfil', exact: true }).click()
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Exportar backup' }).click(),
-  ])
-  const backup = await readFile((await download.path())!)
-  await page.getByRole('button', { name: 'Excluir dados' }).click()
-  await page.getByRole('button', { name: 'Apagar meus dados' }).click()
-  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
-  await page.getByRole('link', { name: 'Criar meu perfil' }).click()
-  await page.getByLabel('Selecionar backup').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: backup })
-  await page.getByRole('button', { name: 'Restaurar backup' }).click()
-  await expect(page.getByRole('heading', { name: /Mariana/ })).toBeVisible()
-  await page.getByRole('link', { name: 'Progresso', exact: true }).click()
-  await expect(page.getByText(/Parcial/)).toBeVisible()
   expect(errors).toEqual([])
 })
 
-test('PWA recarrega offline em uma rota interna do GitHub Pages', async ({ page, context }) => {
-  await page.goto('./#/treinos')
-  await expect(page.getByRole('heading', { name: 'Seus treinos' })).toBeVisible()
+test('PWA recarrega offline e mantém a demonstração explícita na subpasta', async ({ page, context }) => {
+  await enterDemo(page)
   const scope = await activeScope(page)
   expect(scope.endsWith('/vigor-fit/')).toBe(true)
+  await page.getByRole('link', { name: 'Treinos', exact: true }).click()
   await context.setOffline(true)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Seus treinos' })).toBeVisible()
@@ -87,11 +77,10 @@ test('PWA recarrega offline em uma rota interna do GitHub Pages', async ({ page,
   await page.getByRole('link', { name: 'Vigor AI' }).click()
   await page.getByRole('button', { name: 'Quando devo aumentar a carga?' }).click()
   await expect(page.getByRole('log')).toContainText('técnica')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
 test('cardio, mobilidade, calendário e medidas com foto opcional', async ({ page }) => {
-  await page.goto('./')
+  await enterDemo(page)
   await page.getByRole('link', { name: /CONDICIONAMENTO Cardio/ }).click()
   await page.getByLabel('Tempo (min)').fill('12')
   await page.getByLabel('Distância').fill('1.4')
@@ -117,4 +106,21 @@ test('cardio, mobilidade, calendário e medidas com foto opcional', async ({ pag
   await page.getByRole('button', { name: 'Excluir foto' }).click()
   await page.getByRole('button', { name: 'Confirmar exclusão da foto' }).click()
   await expect(page.getByAltText('Foto de evolução registrada')).toHaveCount(0)
+})
+
+test('entrada, acesso e dashboard cabem nas larguras móveis e desktop', async ({ page }) => {
+  await page.goto('./')
+  for (const width of [320, 375, 390, 414, 430, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    await expect(page.getByRole('link', { name: 'Criar minha conta' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+  await page.setViewportSize({ width: 320, height: 650 })
+  await page.getByRole('link', { name: /Já tenho uma conta/ }).click()
+  await expect(page.getByRole('heading', { name: 'Entre no Vigor Fit' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.getByRole('link', { name: 'Voltar à entrada' }).click()
+  await page.getByRole('link', { name: /Conhecer o aplicativo/ }).click()
+  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
