@@ -22,7 +22,7 @@ async function clearIntegrationAccounts() {
   const admin = client(runtime)
   const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 })
   if (error) throw error
-  const isTestAccount = (email: string) => email === 'gualbertofilipe13@gmail.com' || /^(other|blocked)-[\da-f-]+@example\.com$/i.test(email)
+  const isTestAccount = (email: string) => email === 'gualbertofilipe13@gmail.com' || /^(other|blocked|third|fourth)-[\da-f-]+@example\.com$/i.test(email)
   for (const user of data.users) {
     if (user.email && isTestAccount(user.email)) {
       const deleted = await admin.auth.admin.deleteUser(user.id)
@@ -193,7 +193,8 @@ test('migração consentida e isolamento de dados e fotos entre contas', async (
   const email = 'gualbertofilipe13@gmail.com'
   await clearIntegrationAccounts()
   const otherEmail = `other-${randomUUID()}@example.com`
-  const thirdEmail = `blocked-${randomUUID()}@example.com`
+  const thirdEmail = `third-${randomUUID()}@example.com`
+  const fourthEmail = `fourth-${randomUUID()}@example.com`
   const owner = await client(publishable).auth.signUp({ email, password, options: { data: { display_name: accountName } } })
   expect(owner.error).toBeNull()
   expect(owner.data.session).not.toBeNull()
@@ -201,9 +202,15 @@ test('migração consentida e isolamento de dados e fotos entre contas', async (
   expect(partner.error).toBeNull()
   expect(partner.data.session).not.toBeNull()
   const third = await client(publishable).auth.signUp({ email: thirdEmail, password })
-  expect(third.error?.message).toMatch(/duas contas/i)
+  expect(third.error).toBeNull()
+  expect(third.data.session).not.toBeNull()
+  const fourth = await client(publishable).auth.signUp({ email: fourthEmail, password })
+  expect(fourth.error).toBeNull()
+  expect(fourth.data.session).not.toBeNull()
   const uid = owner.data.user!.id
   const partnerId = partner.data.user!.id
+  const thirdId = third.data.user!.id
+  const fourthId = fourth.data.user!.id
   const legacy = createDemo()
   legacy.profile.demo = undefined
   legacy.profile.name = 'Treino antigo'
@@ -251,4 +258,6 @@ test('migração consentida e isolamento de dados e fotos entre contas', async (
   await expect(page.getByRole('heading', { name: 'Dados da versão anterior' })).toHaveCount(0)
   expect((await admin.auth.admin.deleteUser(uid)).error).toBeNull()
   expect((await admin.auth.admin.deleteUser(partnerId)).error).toBeNull()
+  expect((await admin.auth.admin.deleteUser(thirdId)).error).toBeNull()
+  expect((await admin.auth.admin.deleteUser(fourthId)).error).toBeNull()
 })
