@@ -84,13 +84,13 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
   await expect(page.getByRole('heading', { name: /Mariana/ })).toBeVisible()
   const savedSession = await page.evaluate(() => Object.entries(localStorage))
   expect(savedSession.some(([key]) => key.startsWith('vigor-fit-auth:'))).toBe(true)
-  const reopened = await browser.newContext({ baseURL: 'http://127.0.0.1:4173/vigor-fit/' })
+  const origin = await page.evaluate(() => location.origin)
+  const reopened = await browser.newContext({
+    baseURL: 'http://127.0.0.1:4173/vigor-fit/',
+    storageState: { cookies: [], origins: [{ origin, localStorage: savedSession.map(([name, value]) => ({ name, value })) }] },
+  })
   try {
-    await reopened.addInitScript((items) => {
-      for (const [key, value] of items) localStorage.setItem(key, value)
-    }, savedSession)
     const restoredPage = await reopened.newPage()
-    restoredPage.setDefaultTimeout(12000)
     await restoredPage.goto('./')
     await expect(restoredPage.getByRole('heading', { name: /Mariana/ })).toBeVisible({ timeout: 15000 })
   } finally { await reopened.close() }
