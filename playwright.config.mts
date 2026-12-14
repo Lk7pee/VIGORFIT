@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests/browser',
-  use: { baseURL: 'http://127.0.0.1:4173/vigor-fit/', trace: 'retain-on-failure' },
+  workers: process.env.CI ? 2 : undefined,
+  use: { baseURL: 'http://127.0.0.1:4173/vigor-fit/', trace: process.env.VIGOR_AUTH_TESTS === '1' ? 'off' : 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit-iphone', use: { ...devices['iPhone 13'] } },

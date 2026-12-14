@@ -4,7 +4,7 @@ import { ArrowRight, Bell, Check, Clock3, Dumbbell, Flag, Pause, Play, Plus, Ski
 import { exercisesById } from './catalog'
 import { equipment, muscles, type Draft, type Prescription, type Session, type Snapshot } from './model'
 import type { Save } from './ProfilePage'
-import { clock, completedExercises, countSets, distanceLabel, elapsed, plannedSets, progression, secondsLeft, volume } from './training'
+import { allowedWorkout, clock, completedExercises, countSets, distanceLabel, elapsed, plannedSets, progression, secondsLeft, toggleWorkoutPause, volume } from './training'
 import { Back, Empty, PageTitle, Ring } from './ui'
 import { ExerciseNotes } from './Workouts'
 
@@ -12,7 +12,7 @@ function RestTimer({ draft, change, now }: { draft: Draft; change(next: Draft): 
   const rest = draft.rest
   const remaining = secondsLeft(rest, now)
   if (!rest) return null
-  const switchTimer = () => change({ ...draft, rest: { ...rest, remaining, endsAt: rest.endsAt === null ? Date.now() + remaining * 1000 : null } })
+  const switchTimer = () => change({ ...draft, rest: { ...rest, remaining, pausedWithWorkout: false, endsAt: rest.endsAt === null ? Date.now() + remaining * 1000 : null } })
   function addTime() {
     const add = Math.min(15, 86400 - rest!.total)
     void change({ ...draft, rest: { ...rest!, remaining: remaining + add, total: rest!.total + add,
@@ -71,6 +71,7 @@ export function SessionPage({ data, save }: { data: Snapshot; save: Save }) {
   const [now, setNow] = useState(Date.now())
   const [ending, setEnding] = useState(false)
   const [skipping, setSkipping] = useState(false)
+  const changing = useRef(false)
   const restActive = secondsLeft(draft?.rest ?? null, now) > 0
   const lastRestActive = useRef(false)
 
@@ -97,21 +98,23 @@ export function SessionPage({ data, save }: { data: Snapshot; save: Save }) {
   const seriesDone = draft.sets.length
   const target = plannedSets(draft.workout)
   const justCompleted = draft.rest && draft.sets.at(-1)?.exerciseId !== active?.exerciseId
-  const change = (next: Draft) => save({ ...data, draft: next })
-
-  const pause = () => {
-    const time = Date.now()
-    const rest = draft.rest && { ...draft.rest, remaining: secondsLeft(draft.rest, time),
-      endsAt: working || draft.rest.remaining === 0 ? null : time + draft.rest.remaining * 1000 }
-    void change({ ...draft, elapsedMs: elapsed(draft, time), runningSince: working ? null : time, rest })
+  async function commit(next: Snapshot) {
+    if (changing.current) return false
+    changing.current = true
+    try { return await save(next) } finally { changing.current = false }
   }
+  const change = (next: Draft) => commit({ ...data, draft: next })
+  const pause = () => { void change(toggleWorkoutPause(draft)) }
   async function finish() {
     if (!draft) return
     const time = Math.max(Date.now(), draft.startedAt)
     const session: Session = { id: draft.id, workout: draft.workout, sets: draft.sets, skipped: draft.skipped,
       startedAt: draft.startedAt, endedAt: time, elapsedMs: elapsed(draft, time), complete: done === total }
-    if (await save({ ...data, draft: null, sessions: [...data.sessions, session] })) navigate(`/progresso/${session.id}`)
+    const sessions = data.sessions.some(({ id }) => id === session.id) ? data.sessions : [...data.sessions, session]
+    if (await commit({ ...data, draft: null, sessions })) navigate(`/progresso/${session.id}`)
   }
+  if (!allowedWorkout(draft.workout, data.profile)) return <><Back /><Empty>Esta sessão contém exercícios fora das suas preferências atuais.
+    <button className="button outline" onClick={() => void finish()}>Salvar registros e encerrar</button></Empty></>
   return <>
     <Back /><PageTitle title={draft.workout.name} subtitle="Sessão de força"
       action={<button className="button outline" onClick={pause}>{working ? <Pause size={17} /> : <Play size={17} />}{working ? 'Pausar treino' : 'Retomar treino'}</button>} />

@@ -3,5 +3,10 @@ dist/
 playwright-report/
 test-results/
 *.local
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
 .DS_Store
 Thumbs.db

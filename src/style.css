@@ -303,6 +303,42 @@
   .bubble.user { justify-self: end; color: #eadfff; background: #31244b; }
   .chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin: 14px 0; }
   .chat-form > button.button { margin: 0; }
+  .access-shell { min-height: 100dvh; background: radial-gradient(ellipse at top right, #181124, var(--bg) 66%); }
+  .access-shell > header {
+    min-height: 68px; display: flex; align-items: center; border-bottom: 1px solid var(--line);
+    padding: max(10px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left));
+  }
+  .access-shell > header .brand { margin-inline: clamp(0px, 4vw, 55px); }
+  .access-shell > main { padding: clamp(14px, 3.2vw, 45px) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  .welcome {
+    display: flex; align-items: center; min-height: min(630px, 82dvh); max-width: 1280px; margin-inline: auto;
+    padding: clamp(21px, 5vw, 80px); border-radius: 19px; border: 1px solid #3b2b53; overflow: hidden;
+    background: linear-gradient(90deg, #110d1b 2%, #140e20de 38%, #19102b35 75%, #120d1f08),
+      linear-gradient(0deg, #11101a55, #140f1b00 70%), url('/hero-treino.jpg') center 45% / cover no-repeat;
+  }
+  .welcome-copy h1, .access-panel h1 { text-transform: uppercase; font: 800 clamp(47px, 8vw, 111px)/.87 var(--display); }
+  .welcome-copy h1 { margin: 14px 0 15px; }
+  .welcome-copy h1 span { color: var(--lavender); }
+  .welcome-copy > p:not(.hero-kicker) { max-width: 430px; color: #dbd5e5; font-size: clamp(14px, 2vw, 17px); }
+  .welcome-actions { display: grid; max-width: 395px; gap: 9px; margin-top: 22px; }
+  .welcome-actions .button { min-height: 49px; font-size: 13px; justify-content: flex-start; text-align: left; }
+  .welcome-actions .button svg:nth-child(2) { margin-left: auto; }
+  .access-content { max-width: 530px; margin-inline: auto; }
+  .access-content.wide-access { max-width: 920px; }
+  .access-panel h1 { font-size: clamp(39px, 8vw, 54px); margin: 13px 0 8px; }
+  .access-panel :is(form, nav), .account-action-form { display: grid; gap: 11px; margin-top: 12px; }
+  .access-panel nav { display: flex; flex-wrap: wrap; gap: 8px 17px; }
+  .access-panel > button { margin-top: 15px; }
+  .password-field { display: flex; align-items: stretch; position: relative; }
+  .password-field input { padding-right: 49px; }
+  .icon-button { display: grid; place-items: center; position: absolute; right: 0; top: 0; height: 100%; width: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--lavender); }
+  .icon-button:hover { background: #241b35; }
+  .data-terms h2 { font-size: 26px; }
+  .data-terms p { color: var(--muted); margin: 5px 0; }
+  .account-actions { margin: 10px 0; }
+  .demo-banner { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 6px 10px; margin: -5px 0 14px;
+    background: #14101df7; border: 1px solid #3b2b53; border-radius: 10px; }
+  .demo-banner .status-tag { padding-inline: 6px; border: 0; background: transparent; }
 }
 
 @layer responsive {
@@ -337,11 +373,18 @@
     .hero-ring .ring-content strong { font-size: 25px; }
   }
   @media (max-width: 600px) {
+    .access-shell > header { min-height: 57px; }
+    .welcome { min-height: calc(100svh - 90px); align-items: flex-end; padding: 19px; background:
+      linear-gradient(0deg, #100d18 2%, #110d1bf5 36%, #140e20a5 67%, #120d1f15),
+      url('/hero-treino.jpg') 68% center / cover no-repeat; }
+    .welcome-copy h1 { font-size: clamp(45px, 12vw, 69px); }
+    .welcome-actions { gap: 7px; margin-top: 16px; }
+    .welcome-actions .button { min-height: 47px; }
     .dashboard-head, .page-head { align-items: flex-start; flex-direction: column; margin-bottom: 16px; gap: 13px; }
     .dashboard-head h1 { font-size: clamp(47px, 12vw, 60px); margin: 7px 0 5px; }
     .dashboard-head p:not(.eyebrow), .page-head p { font-size: 12px; }
     .head-actions { width: 100%; justify-content: space-between; gap: 5px; }
-    .hero-grid { grid-template-columns: 1fr; }
+    .hero-grid { grid-template-columns: minmax(0, 1fr); }
     .hero { min-height: 278px; padding: 21px; }
     .hero h2 { font-size: clamp(45px, 14vw, 77px); }
     .hero::before { background-position: 63% center; }
@@ -388,6 +431,10 @@
     .stat span { font-size: 10px; }
   }
   @media (max-width: 350px) {
+    .demo-banner { flex-wrap: wrap; }
+    .demo-banner .button { padding-inline: 8px; }
+    .hero-content { max-width: 73%; }
+    .hero h2 { font-size: 45px; }
     .hero-ring .ring { width: 59px; }
     .hero-ring .ring-content strong { font-size: 22px; }
     .hero-button { min-width: 143px; padding-inline: 9px; }

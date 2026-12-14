@@ -5,7 +5,7 @@ const whole: Muscle[] = ['quads', 'chest', 'back', 'hamstrings', 'glutes', 'shou
 const upper: Muscle[] = ['chest', 'back', 'shoulders', 'triceps', 'biceps', 'core']
 const lower: Muscle[] = ['quads', 'hamstrings', 'glutes', 'calves', 'core', 'adductors']
 const push: Muscle[] = ['chest', 'shoulders', 'triceps', 'core']
-const pull: Muscle[] = ['back', 'biceps', 'shoulders', 'core']
+const pull: Muscle[] = ['back', 'biceps', 'core']
 const weekdays = [[], [0], [0, 3], [0, 2, 4], [0, 1, 3, 4], [0, 1, 2, 4, 5], [0, 1, 2, 3, 4, 5]]
 
 export function eligible(item: Exercise, profile: Profile) {
@@ -14,6 +14,27 @@ export function eligible(item: Exercise, profile: Profile) {
     && !profile.excluded.includes(item.id)
     && (!(item.equipment === 'machine' || item.equipment === 'cable') || profile.machines.includes(item.id))
     && ![item.muscle, ...item.secondary].some((muscle) => profile.limitedAreas.includes(muscle))
+}
+
+export function allowedWorkout(workout: Workout, profile: Profile) {
+  return !profile.restrictions && workout.exercises.every(({ exerciseId }) => {
+    const item = exercisesById.get(exerciseId)
+    return !!item && eligible(item, profile)
+  })
+}
+
+export function safeImportedSnapshot(data: Snapshot): Snapshot {
+  const draft = data.draft
+  const keepDraft = draft && allowedWorkout(draft.workout, data.profile)
+  const sessions = !keepDraft && draft?.sets.length && !data.sessions.some(({ id }) => id === draft.id)
+    ? [...data.sessions, {
+      id: draft.id, workout: draft.workout, startedAt: draft.startedAt,
+      endedAt: Math.max(draft.startedAt, ...draft.sets.map(({ at }) => at)),
+      sets: draft.sets, skipped: draft.skipped, elapsedMs: draft.elapsedMs, complete: false,
+    }] : data.sessions
+  return { ...data, draft: keepDraft ? draft : null, sessions,
+    plan: data.plan.workouts.every((workout) => allowedWorkout(workout, data.profile))
+      ? data.plan : generatePlan(data.profile, sessions) }
 }
 
 export function equivalent(exerciseId: string, profile: Profile, otherIds: string[] = []) {
@@ -25,12 +46,14 @@ export function equivalent(exerciseId: string, profile: Profile, otherIds: strin
 }
 
 export function generatePlan(profile: Profile, history: Session[] = []): Plan {
-  const recent = history.filter((session) => session.endedAt >= Date.now() - 28 * 86400000 && session.complete)
-  const easySessions = recent.filter(({ sets }) => sets.length >= 4 && sets.every((set) => set.technique && set.reserve >= 2))
+  const now = Date.now()
+  const recent = history.filter((session) => session.endedAt >= now - 28 * 86400000 && session.endedAt <= now && session.complete)
+  const easyDays = new Set(recent.filter(({ sets, workout }) => sets.length === plannedSets(workout)
+    && sets.every((set) => set.technique && set.reserve >= 2)).map(({ endedAt }) => new Date(endedAt).toDateString()))
   const latestCompleted = Math.max(0, ...history.filter(({ complete }) => complete).map(({ endedAt }) => endedAt))
   const resumedAfterGap = latestCompleted > 0 && Date.now() - latestCompleted >= 21 * 86400000
   const returning = profile.level === 'returning' || profile.pauseWeeks >= 4 || resumedAfterGap
-  const familiarized = easySessions.length >= (profile.pauseWeeks >= 12 ? 6 : 4)
+  const familiarized = easyDays.size >= (profile.pauseWeeks >= 12 ? 6 : 4)
   const readapting = returning && !familiarized
   const beginner = profile.level === 'beginner' || returning
   const phase = readapting ? 'Readaptação' : beginner ? 'Base técnica' : 'Desenvolvimento'
@@ -38,21 +61,24 @@ export function generatePlan(profile: Profile, history: Session[] = []): Plan {
     return { name: 'Aguardando validação', phase, workouts: [], note: 'Você informou dor, lesão ou outra restrição. Procure um profissional habilitado para validar o treino e orientar quais movimentos evitar.' }
   }
   const days = Math.min(profile.days, readapting ? 3 : (beginner ? 4 : 6))
-  const automatic = days <= 3 ? 'full' : days >= 5 ? 'ppl' : 'upperLower'
-  const split = readapting || (profile.split === 'ppl' && days < 3)
-    || (profile.split === 'upperLower' && days < 2) || (profile.split === 'full' && days > 3)
+  const automatic = days <= 3 ? 'full' : days === 6 ? 'ppl' : 'upperLower'
+  const split = readapting || (profile.split === 'ppl' && days !== 6)
+    || (profile.split === 'upperLower' && days < 4) || (profile.split === 'full' && days > 3)
     ? automatic : profile.split === 'auto' ? automatic : profile.split
   const name = split === 'full' ? 'Corpo inteiro' : split === 'upperLower' ? 'Superior / inferior' : 'Empurrar / puxar / pernas'
   const candidates = catalog.filter((item) => eligible(item, profile))
-  const sets = readapting ? (profile.minutes <= 20 ? 1 : 2) : beginner || profile.minutes < 40 ? 2 : 3
+  const preferredSets = readapting ? (profile.minutes <= 20 ? 1 : 2) : beginner || profile.minutes < 40 ? 2 : 3
   const heavy = profile.goal === 'strength' && !readapting && !beginner
   const [min, max] = heavy ? [5, 8] : profile.goal === 'fitness' && !readapting ? [12, 15] : [8, 12]
   const reserve = readapting || beginner || profile.age >= 65 ? 3 : 2
   const rest = heavy ? 120 : profile.age >= 65 ? 105 : 90
   const setSeconds = max * 3 + 10
-  const cost = Math.ceil((sets * setSeconds + (sets - 1) * rest + 65) / 60)
   const warmup = profile.age >= 65 ? 7 : 5
-  const maxExercises = Math.min(readapting ? 5 : 8, Math.max(1, Math.floor((profile.minutes - warmup) / cost)))
+  const exerciseCost = (setCount: number) => Math.ceil((setCount * setSeconds + (setCount - 1) * rest + 65) / 60)
+  const sets = Array.from({ length: preferredSets }, (_, index) => preferredSets - index)
+    .find((setCount) => warmup + exerciseCost(setCount) <= profile.minutes) ?? 1
+  const cost = exerciseCost(sets)
+  const maxExercises = Math.min(readapting ? 5 : 8, Math.floor((profile.minutes - warmup) / cost))
 
   const workouts = weekdays[days].flatMap((day, i): Workout[] => {
     const trainingBlock = split === 'ppl' ? [push, pull, lower][i % 3] : split === 'upperLower' ? [upper, lower][i % 2] : whole
@@ -90,7 +116,7 @@ export function generatePlan(profile: Profile, history: Session[] = []): Plan {
     const label = split === 'full' ? 'Corpo inteiro' : split === 'upperLower'
       ? ['Membros superiores', 'Membros inferiores'][i % 2] : ['Empurrar', 'Puxar', 'Pernas'][i % 3]
     return [{ id: `${split}-${day}`, day, name: `${label} ${String.fromCharCode(65 + i)}`,
-      minutes: Math.min(profile.minutes, warmup + cost * exercises.length), exercises }]
+      minutes: warmup + cost * exercises.length, exercises }]
   })
   let note = workouts.length < days ? 'O equipamento e as exclusões disponíveis limitaram a ficha. Revise suas preferências para preencher a semana.'
     : readapting ? 'Comece com margem de esforço e técnica controlada. A fase pode avançar após sessões recentes bem toleradas.'
@@ -102,14 +128,23 @@ export function generatePlan(profile: Profile, history: Session[] = []): Plan {
 
 export function progression(exercise: Prescription, sessions: Session[]) {
   const performances = [...sessions].sort((a, b) => b.endedAt - a.endedAt)
-    .map((session) => session.sets.filter((set) => set.exerciseId === exercise.exerciseId))
-    .filter((sets) => sets.length > 0)
-  const last = performances[0]
+    .flatMap((session) => {
+      const prescription = session.workout.exercises.find(({ exerciseId }) => exerciseId === exercise.exerciseId)
+      return prescription ? [{ session, prescription, sets: session.sets.filter(({ exerciseId }) => exerciseId === exercise.exerciseId) }] : []
+    })
+  const last = performances.find(({ sets }) => sets.length)?.sets
   if (!last) return { previous: undefined, increase: false, message: 'Use uma carga que permita a técnica indicada e a margem de esforço planejada.' }
   const previous = last.at(-1)!
-  const increase = previous.kg > 0 && performances.length >= 2 && performances.slice(0, 2)
-    .every((sets) => sets.length >= exercise.sets && sets.every((set) =>
-      set.kg === previous.kg && set.technique && set.reserve >= exercise.reserve && set.reps >= exercise.max))
+  const pair = performances.slice(0, 2)
+  const increase = previous.kg > 0 && pair.length === 2 && pair[0].session.id !== pair[1].session.id && pair
+    .every(({ session, prescription, sets }) => session.complete && !session.skipped.includes(exercise.exerciseId)
+      && sets.length === exercise.sets && new Set(sets.map(({ at }) => at)).size === sets.length
+      && ['sets', 'min', 'max', 'reserve', 'rest'].every((field) => {
+        const key = field as Exclude<keyof Prescription, 'exerciseId'>
+        return prescription[key] === exercise[key]
+      })
+      && sets.every((set) => set.at >= session.startedAt && set.at <= session.endedAt
+        && set.kg === previous.kg && set.technique && set.reserve >= exercise.reserve && set.reps >= exercise.max))
   return { previous, increase, message: increase
     ? 'Você atingiu o topo da faixa em dois treinos. Se estiver recuperado, experimente o menor incremento disponível e confirme a técnica.'
     : 'Mantenha a carga se a técnica e a margem estiverem adequadas. Se precisou compensar ou ficou sem margem, considere reduzir.' }
@@ -121,6 +156,18 @@ export const startDraft = (workout: Workout, now = Date.now()): Draft => ({
 export const elapsed = (draft: Draft, now = Date.now()) => draft.elapsedMs + (draft.runningSince === null ? 0 : Math.max(0, now - draft.runningSince))
 export const secondsLeft = (rest: Draft['rest'], now = Date.now()) =>
   !rest ? 0 : rest.endsAt === null ? rest.remaining : Math.max(0, Math.ceil((rest.endsAt - now) / 1000))
+export function toggleWorkoutPause(draft: Draft, now = Date.now()): Draft {
+  const working = draft.runningSince !== null
+  const rest = draft.rest
+  const remaining = secondsLeft(rest, now)
+  let nextRest = rest
+  if (rest && working && rest.endsAt !== null) {
+    nextRest = { ...rest, remaining, endsAt: null, pausedWithWorkout: remaining > 0 }
+  } else if (rest && !working && rest.pausedWithWorkout) {
+    nextRest = { ...rest, endsAt: now + remaining * 1000, pausedWithWorkout: false }
+  }
+  return { ...draft, elapsedMs: elapsed(draft, now), runningSince: working ? null : now, rest: nextRest }
+}
 export const countSets = (draft: Pick<Draft, 'sets'>, id: string) => draft.sets.filter((set) => set.exerciseId === id).length
 export const completedExercises = (draft: Pick<Draft, 'sets' | 'workout'>) =>
   draft.workout.exercises.filter((item) => countSets(draft, item.exerciseId) >= item.sets).length

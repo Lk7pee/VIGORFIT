@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { catalog, exercisesById } from '../src/catalog'
-import { createDemo, eligible, equivalent, generatePlan, progression, secondsLeft, startDraft } from '../src/training'
+import { createDemo, eligible, equivalent, generatePlan, progression, safeImportedSnapshot, secondsLeft, startDraft, toggleWorkoutPause } from '../src/training'
 import type { Prescription, Profile, Session } from '../src/model'
 
 const demo = createDemo()
@@ -55,7 +55,7 @@ describe('progressão de cargas', () => {
   function session(date: number, kg = 20, reserve = 3, technique = true): Session {
     const workout = { id: 'a', name: 'Treino A', day: 0, exercises: [prescription], minutes: 15 }
     return { id: String(date), workout, startedAt: date - 1000, endedAt: date, elapsedMs: 1000, complete: true, skipped: [],
-      sets: [1, 2].map(() => ({ exerciseId: 'leg-press', at: date, kg, reps: 12, reserve, technique })) }
+      sets: [1, 2].map((offset) => ({ exerciseId: 'leg-press', at: date - offset, kg, reps: 12, reserve, technique })) }
   }
 
   test('sugere aumento apenas após desempenho consistente com a mesma carga', () => {
@@ -69,7 +69,32 @@ describe('progressão de cargas', () => {
     expect(progression(prescription, [old, session(1002, 20, 3, false)]).increase).toBe(false)
     expect(progression(prescription, [session(1001, 0), session(1002, 0)]).increase).toBe(false)
     expect(progression(prescription, [old, { ...last, sets: last.sets.slice(0, 1) }]).increase).toBe(false)
+    expect(progression(prescription, [old, { ...last, complete: false }]).increase).toBe(false)
+    expect(progression(prescription, [old, { ...last, skipped: ['leg-press'] }]).increase).toBe(false)
+    expect(progression(prescription, [old, last, { ...session(1003), sets: [], complete: false }]).increase).toBe(false)
+    expect(progression({ ...prescription, min: 10 }, [old, last]).increase).toBe(false)
   })
+})
+
+test('preserva a pausa manual do descanso e retoma somente uma pausa do treino', () => {
+  const draft = startDraft(demo.plan.workouts[0], 1000)
+  const manuallyPaused = { ...draft, rest: { total: 90, remaining: 60, endsAt: null } }
+  expect(toggleWorkoutPause(toggleWorkoutPause(manuallyPaused, 2000), 3000).rest?.endsAt).toBeNull()
+  const runningRest = { ...draft, rest: { total: 90, remaining: 90, endsAt: 91000 } }
+  const paused = toggleWorkoutPause(runningRest, 31000)
+  expect(paused.rest?.remaining).toBe(60)
+  expect(toggleWorkoutPause(paused, 35000).rest?.endsAt).toBe(95000)
+})
+
+test('a importação corrige exercícios proibidos sem descartar séries já registradas', () => {
+  const data = createDemo()
+  const draft = startDraft(data.plan.workouts[0], 1000)
+  const exerciseId = draft.workout.exercises[0].exerciseId
+  const imported = safeImportedSnapshot({ ...data, profile: { ...data.profile, excluded: [exerciseId] },
+    draft: { ...draft, sets: [{ exerciseId, at: 1100, kg: 15, reps: 8, reserve: 3, technique: true }] } })
+  expect(imported.draft).toBeNull()
+  expect(imported.plan.workouts.flatMap(({ exercises }) => exercises).some((item) => item.exerciseId === exerciseId)).toBe(false)
+  expect(imported.sessions.find(({ id }) => id === draft.id)?.sets).toHaveLength(1)
 })
 
 test('o descanso usa um prazo real para sobreviver a aba inativa e retomada', () => {

@@ -1,6 +1,6 @@
 # Vigor Fit
 
-Aplicativo de treinamento em português brasileiro para adultos. Funciona como site responsivo e PWA, com ficha individualizada, cronômetro, histórico de cargas e recomendações locais. O primeiro acesso abre um painel de demonstração. Escolha **Criar meu perfil** para registrar seus próprios dados.
+Aplicativo de treinamento em português brasileiro para adultos. Funciona como site responsivo e PWA, com ficha individualizada, cronômetro, histórico de cargas e recomendações locais. A entrada da versão 1.1 oferece cadastro, login e demonstração independente. Contas usam Supabase Auth e uma cópia offline por usuário.
 
 ## Executar e testar
 
@@ -28,14 +28,14 @@ pnpm exec playwright install chromium webkit
 pnpm run test:browser
 ```
 
-A suíte inclui Chromium e WebKit com configuração de iPhone. Instalação pela tela inicial e comportamento com o iPhone bloqueado ainda exigem teste no aparelho.
+A suíte inclui Chromium e WebKit com configuração de iPhone. A integração completa é executada em CI com Supabase CLI 3.6, PostgreSQL, Auth, Storage, Mailpit e Edge Runtime reais. A captura de e-mail no Mailpit vale apenas para teste. Instalação pela tela inicial e comportamento com o iPhone bloqueado ainda exigem teste no aparelho.
 
 ## Publicar no GitHub Pages
 
-O projeto está em [Lk7pee/VIGORFIT](https://github.com/Lk7pee/VIGORFIT), com publicação em [Vigor Fit no GitHub Pages](https://lk7pee.github.io/VIGORFIT/).
+O projeto está em [Lk7pee/VIGORFIT](https://github.com/Lk7pee/VIGORFIT), com produção em [Vigor Fit no GitHub Pages](https://lk7pee.github.io/VIGORFIT/). A branch `release/v1.1` valida a atualização sem alterar o site.
 
 1. Para publicar uma cópia, escolha um repositório público e selecione **GitHub Actions** em **Settings → Pages → Build and deployment**.
-2. Envie as alterações à branch `main` e acompanhe **Actions → Publicar Vigor Fit**. O workflow instala as dependências pelo lockfile, roda os testes da lógica, gera `dist/` e publica o site. O endereço aparece no ambiente `github-pages`. [Configuração da origem de publicação](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+2. O workflow **Validar e publicar Vigor Fit** roda testes unitários, testes de navegador com e sem Supabase de integração e gera `dist/`. O deploy exige a URL HTTPS e a chave publicável reais do Supabase nas variáveis do repositório. O endereço aparece no ambiente `github-pages`. [Configuração da origem de publicação](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
 O Vite usa base relativa e as rotas ficam após `#`. O manifesto e o service worker ficam no mesmo diretório do app, com escopo restrito à subpasta em que foram publicados. Conteúdo e fontes essenciais são incluídos no cache durante o primeiro acesso online. Depois de uma atualização, feche as abas e reabra o app para que o novo cache seja ativado. [Guia de publicação do Vite](https://vite.dev/guide/static-deploy.html).
 
@@ -51,24 +51,37 @@ Abra o endereço publicado no Safari. Use **Compartilhar → Adicionar à Tela d
 - As sugestões de aumento de carga exigem duas sessões no topo da faixa, com a mesma carga, margem de esforço e técnica confirmada. A sugestão aparece na ficha e na execução, e o usuário decide a carga real. [Diretrizes de treino resistido para adultos do ACSM](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/).
 - A ficha automática fica suspensa quando o usuário informa dor, lesão ou outra restrição que exige avaliação. Peça validação de um profissional habilitado quando houver limitações. O Vigor AI consulta regras locais para responder a perguntas sobre a ficha, esforço, trocas e retorno.
 
+## Supabase e autenticação
+
+O build recebe `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`. A chave publicável pode ir ao navegador. Credenciais privilegiadas pertencem ao ambiente da Edge Function e nunca ao build. Sem a configuração pública, o aplicativo informa que a autenticação está indisponível.
+
+- A migração `supabase/migrations/20261214090000_vigor_snapshots.sql` cria o registro versionado por usuário, as políticas RLS para leitura, criação, edição e exclusão e a função de gravação com controle de concorrência. O bucket `vigor-photos` é privado. As políticas limitam os objetos ao diretório do usuário e as fotos são baixadas com autorização, sem links públicos.
+- A URL do aplicativo em produção é `https://lk7pee.github.io/VIGORFIT/`. Os templates de `supabase/templates/` apontam para `#/confirmar` e `#/redefinir` e usam tokens de uso único. O app remove o token da URL antes de verificar a solicitação.
+- A confirmação de e-mail e a recuperação usam Supabase Auth. A entrega pública requer SMTP transacional autorizado. O remetente padrão do Supabase atende apenas endereços de membros da equipe do projeto. [Configuração de SMTP do Supabase](https://supabase.com/docs/guides/auth/auth-smtp).
+- A Edge Function `delete-account` verifica a sessão e a senha atual antes de remover fotos e excluir a conta Auth. A exclusão do registro do atleta ocorre por chave estrangeira. O frontend envia apenas a solicitação do titular e não recebe credenciais privilegiadas.
+
 ## Dados e privacidade
 
-O perfil pessoal tem um armazenamento IndexedDB no navegador, versionado e separado pelo caminho de publicação. Quem pode abrir o mesmo perfil do navegador pode acessar os dados. A demonstração tem dados temporários em memória. O app pede autorização no cadastro e armazena somente as informações preenchidas e as atividades registradas. Fotos são opcionais e permanecem no dispositivo. A hospedagem entrega arquivos estáticos e as funções do aplicativo funcionam sem telemetria ou envio de registros.
+Os registros ficam no Supabase e em uma cópia IndexedDB separada por conta e pelo caminho do app. Alterações locais entram na próxima sincronização. Se dois aparelhos editarem a mesma revisão, o aplicativo pede a escolha da versão. A exportação permite salvar a cópia local antes da escolha. O app pode mostrar uma cópia offline a um usuário cuja sessão real foi validada neste aparelho nos últimos sete dias. O servidor volta a verificar a sessão quando houver conexão.
 
-**Perfil → Seus dados** permite exportar, restaurar ou apagar os dados locais. Guarde o backup em um local privado, pois o arquivo JSON inclui as fotos. Limpar os dados de navegação, trocar o navegador ou mudar o endereço de publicação pode exigir restauração manual. O armazenamento depende dos limites e das permissões do navegador. [Lei Geral de Proteção de Dados](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm).
+Ao entrar com a primeira conta, o app oferece a importação de dados locais antigos. Quando já existe um perfil na nuvem, o usuário pode mesclar atividades e medidas preservando esse perfil e sua ficha. A demonstração tem dados fictícios temporários em memória e não participa da sincronização. As respostas do Vigor AI são calculadas no aparelho.
+
+**Perfil → Seus dados** permite exportar, restaurar ou apagar os registros da conta. Guarde o backup em um local privado, pois o JSON inclui fotos. Sair da conta preserva os registros. A exclusão definitiva exige conexão e confirmação da senha. Os registros de outro dispositivo deixam de estar acessíveis no próximo acesso verificado ao servidor. Dados salvos apenas no aparelho, antes de sincronizar, dependem da preservação do armazenamento do navegador. [Lei Geral de Proteção de Dados](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm).
 
 ## Estrutura
 
 | Arquivos | Responsabilidade |
 | --- | --- |
-| `src/model.ts` e `src/storage.ts` | Validação dos modelos e persistência IndexedDB com controle de revisão |
+| `src/model.ts`, `src/storage.ts`, `src/cloud.ts` e `src/useAccountData.ts` | Validação, IndexedDB por conta, armazenamento privado e sincronização versionada |
+| `src/AuthPage.tsx`, `src/useAccess.ts` e `src/AccountPanel.tsx` | Entrada, sessão real do Supabase, configuração e gerenciamento da conta |
 | `src/catalog.ts` e `src/training.ts` | Catálogo extensível, elegibilidade, montagem, execução e progressão |
 | `src/Recommend.tsx` | Assistente baseado em regras e histórico local |
 | `src/App.tsx` e páginas | Navegação, cadastro, registros, gráficos e treinamento ao vivo |
 | `public/` e `scripts/` | Manifesto, ícones, arte, cache offline e servidor de teste |
+| `supabase/` | Migração PostgreSQL, RLS, templates de e-mail e função de exclusão de conta |
 | `.github/workflows/deploy.yml` | Build e deploy por GitHub Actions |
 
-As interfaces `LocalDataRepository` e `RecommendationService` definem os pontos de integração para uma futura camada de contas e sincronização com Supabase ou um provedor de IA com backend. A versão atual usa IndexedDB e o assistente local.
+O service worker só responde por arquivos estáticos do próprio escopo. Requisições de sessão, dados e fotos vão diretamente ao Supabase.
 
 ## Arte
 

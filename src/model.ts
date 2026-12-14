@@ -61,6 +61,7 @@ const setSchema = z.object({
 })
 const restSchema = z.object({
   remaining: integerIn(0, 86400), total: integerIn(1, 86400), endsAt: timestamp.nullable(),
+  pausedWithWorkout: z.boolean().optional(),
 }).refine((value) => value.remaining <= value.total)
 const draftFields = {
   id, workout: workoutSchema, startedAt: timestamp, sets: z.array(setSchema).max(96),

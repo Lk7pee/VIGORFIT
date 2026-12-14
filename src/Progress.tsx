@@ -188,7 +188,7 @@ export function Body({ data, save }: { data: Snapshot; save: Save }) {
           <label>Valor da medida (cm)<input name="customCm" type="number" step="0.1" min="1" max="300" /></label>
         </div>
         <label className="file-plain"><span><Camera size={18} />Foto privada (opcional)</span><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-        <p className="muted">A foto fica neste navegador e é incluída no backup exportado.</p>
+        <p className="muted">{data.profile.demo ? 'A foto fica somente nesta demonstração.' : 'A foto é salva em uma área privada da sua conta, com uma cópia offline neste aparelho, e pode fazer parte do backup.'}</p>
         {error && <p role="alert" className="error">{error}</p>}
         <button className="button primary" disabled={pending}>{pending ? 'Salvando…' : 'Salvar medidas'}</button>
       </form>
