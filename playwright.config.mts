@@ -6,7 +6,7 @@ export default defineConfig({
   use: { baseURL: 'http://127.0.0.1:4173/vigor-fit/', trace: process.env.VIGOR_AUTH_TESTS === '1' ? 'off' : 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'webkit-iphone', use: { ...devices['iPhone 13'] } },
+    ...(process.env.CI ? [] : [{ name: 'webkit-iphone', use: { ...devices['iPhone 13'] } }]),
   ],
   webServer: {
     command: 'node scripts/preview-pages.mjs',

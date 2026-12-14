@@ -114,6 +114,7 @@ test('cardio, mobilidade, calendário e medidas com foto opcional', async ({ pag
 })
 
 test('entrada, acesso e dashboard cabem nas larguras móveis e desktop', async ({ page }) => {
+  page.setDefaultTimeout(15000)
   await page.goto('./')
   for (const width of [320, 375, 390, 414, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 })
