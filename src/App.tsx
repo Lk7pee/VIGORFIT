@@ -16,7 +16,7 @@ import { allowedWorkout, createDemo, startDraft } from './training'
 import { useAccess, type Account } from './useAccess'
 import { useAccountData } from './useAccountData'
 import { downloadBackup } from './storage'
-import { appBase } from './supabase'
+import { appBase, emailAuthAvailable } from './supabase'
 
 const links = [
   { to: '/', label: 'Início', icon: House },
@@ -59,7 +59,8 @@ function DemoWorkspace({ close }: { close(): void }) {
     return true
   }} demoExit={close} profile={<section className="panel form-panel">
     <h2>Perfil de demonstração</h2><p className="muted">Experimente os treinos e registros com os dados fictícios desta sessão.</p>
-    <Link className="button primary" to="/criar-conta">Criar minha conta</Link></section>} />
+    {emailAuthAvailable ? <Link className="button primary" to="/criar-conta">Criar minha conta</Link> : <p className="notice">O cadastro será habilitado após a validação do envio de e-mails.</p>}
+  </section>} />
 }
 
 function AccountWorkspace({ account, accessError }: { account: Account; accessError: string }) {

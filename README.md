@@ -37,6 +37,8 @@ O projeto está em [Lk7pee/VIGORFIT](https://github.com/Lk7pee/VIGORFIT), com pr
 1. Para publicar uma cópia, escolha um repositório público e selecione **GitHub Actions** em **Settings → Pages → Build and deployment**.
 2. O workflow **Validar e publicar Vigor Fit** roda testes unitários, testes de navegador com e sem Supabase de integração e gera `dist/`. O deploy exige a URL HTTPS e a chave publicável reais do Supabase nas variáveis do repositório. O endereço aparece no ambiente `github-pages`. [Configuração da origem de publicação](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
+O site pode publicar a tela de boas-vindas e o modo demonstração enquanto o remetente de e-mail aguarda configuração. Sem `VIGOR_PUBLIC_EMAIL_VERIFIED=true`, cadastro, reenvio de confirmação e recuperação de senha ficam bloqueados com um aviso; o login de contas existentes continua habilitado quando o Supabase público está configurado. Marque a variável como `true` somente após testar o recebimento real de confirmação e recuperação em produção.
+
 O Vite usa base relativa e as rotas ficam após `#`. O manifesto e o service worker ficam no mesmo diretório do app, com escopo restrito à subpasta em que foram publicados. Conteúdo e fontes essenciais são incluídos no cache durante o primeiro acesso online. Depois de uma atualização, feche as abas e reabra o app para que o novo cache seja ativado. [Guia de publicação do Vite](https://vite.dev/guide/static-deploy.html).
 
 ## Instalar no iPhone
@@ -53,7 +55,7 @@ Abra o endereço publicado no Safari. Use **Compartilhar → Adicionar à Tela d
 
 ## Supabase e autenticação
 
-O build recebe `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`. A chave publicável pode ir ao navegador. Credenciais privilegiadas pertencem ao ambiente da Edge Function e nunca ao build. Sem a configuração pública, o aplicativo informa que a autenticação está indisponível.
+O build recebe `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`. A chave publicável pode ir ao navegador. `VITE_EMAIL_AUTH_VERIFIED` habilita cadastro e recuperação somente depois da validação do SMTP; por padrão, essas ações ficam indisponíveis. Credenciais privilegiadas pertencem ao ambiente da Edge Function e nunca ao build. Sem a configuração pública, o aplicativo informa que a autenticação está indisponível.
 
 - A migração `supabase/migrations/20261214090000_vigor_snapshots.sql` cria o registro versionado por usuário, as políticas RLS para leitura, criação, edição e exclusão e a função de gravação com controle de concorrência. O bucket `vigor-photos` é privado. As políticas limitam os objetos ao diretório do usuário e as fotos são baixadas com autorização, sem links públicos.
 - A URL do aplicativo em produção é `https://lk7pee.github.io/VIGORFIT/`. Os templates de `supabase/templates/` apontam para `#/confirmar` e `#/redefinir` e usam tokens de uso único. O app remove o token da URL antes de verificar a solicitação.

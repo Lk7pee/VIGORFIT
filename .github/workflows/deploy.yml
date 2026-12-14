@@ -43,8 +43,15 @@ jobs:
           rm "$status_file"
           export VITE_SUPABASE_URL="${API_URL:?Supabase local sem URL}"
           export VITE_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-${ANON_KEY:?Supabase local sem chave pública}}"
+          export VITE_EMAIL_AUTH_VERIFIED=true
           export VIGOR_TEST_SERVICE_ROLE="${SERVICE_ROLE_KEY:?Supabase local sem credencial de teste}"
           export VIGOR_TEST_MAILPIT="${MAILPIT_URL:?Supabase local sem Mailpit}"
+          export VITE_EMAIL_AUTH_VERIFIED=false
+          export VIGOR_EMAIL_AUTH_TESTS=1
+          pnpm build
+          pnpm test:browser
+          export VITE_EMAIL_AUTH_VERIFIED=true
+          export VIGOR_EMAIL_AUTH_TESTS=0
           export VIGOR_AUTH_TESTS=1
           pnpm build
           pnpm test:browser
@@ -66,6 +73,7 @@ jobs:
     env:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_EMAIL_AUTH_VERIFIED: ${{ vars.VIGOR_PUBLIC_EMAIL_VERIFIED }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -75,13 +83,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Validar configuração pública
-        env:
-          VIGOR_PUBLIC_EMAIL_VERIFIED: ${{ vars.VIGOR_PUBLIC_EMAIL_VERIFIED }}
         run: |
           [[ "$VITE_SUPABASE_URL" == https://* && "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]] ||
             { echo 'A publicação requer a URL HTTPS e uma chave publicável do Supabase.'; exit 1; }
-          [[ "$VIGOR_PUBLIC_EMAIL_VERIFIED" == true ]] ||
-            { echo 'Envio de confirmação e recuperação ainda não verificado no projeto de produção.'; exit 1; }
+          if [[ "$VITE_EMAIL_AUTH_VERIFIED" == true ]]; then
+            echo 'SMTP marcado como validado; cadastro e recuperação serão habilitados.'
+          else
+            echo '::warning::SMTP ainda não validado; cadastro e recuperação ficarão indisponíveis no aplicativo.'
+          fi
       - run: pnpm build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

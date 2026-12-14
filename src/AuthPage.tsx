@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Dumbbell, Eye, EyeOff, KeyRound, Play, ShieldCheck, UserRound } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { appBase, authMessage, supabase } from './supabase'
+import { appBase, authMessage, emailAuthAvailable, supabase } from './supabase'
 import { Back, Brand } from './ui'
 
 export function PublicFrame({ children }: { children: ReactNode }) {
@@ -16,7 +16,9 @@ export function Welcome() {
         <h1 id="welcome-title">Seu treino.<br />Sua evolução.<br /><span>Seu ritmo.</span></h1>
         <p>Seu treinador digital para acompanhar sua jornada, personalizar seus treinos e conquistar seus objetivos.</p>
         <div className="welcome-actions">
-          <Link className="button primary" to="/criar-conta"><UserRound size={18} />Criar minha conta<ArrowRight size={17} /></Link>
+          {emailAuthAvailable ? <Link className="button primary" to="/criar-conta"><UserRound size={18} />Criar minha conta<ArrowRight size={17} /></Link> :
+            <button className="button primary" type="button" disabled aria-describedby="email-auth-status"><UserRound size={18} />Cadastro temporariamente indisponível</button>}
+          {!emailAuthAvailable && <p className="notice" id="email-auth-status" role="status">O envio de confirmação e recuperação de e-mail ainda não foi validado para produção.</p>}
           <Link className="button outline" to="/entrar"><KeyRound size={18} />Já tenho uma conta — entrar</Link>
           <Link className="button outline" to="/demonstracao"><Play size={17} />Conhecer o aplicativo — modo demonstração</Link>
         </div>
@@ -61,7 +63,8 @@ export function AuthPage({ mode }: { mode: Mode }) {
   const [error, setError] = useState('')
   const { title, subtitle } = pages[mode]
   const backend = supabase
-  const submitAllowed = !!backend && !busy
+  const emailAction = mode === 'signup' || mode === 'forgot'
+  const submitAllowed = !!backend && !busy && (!emailAction || emailAuthAvailable)
   const needsToken = mode === 'confirm' || (mode === 'reset' && !resetReady)
 
   useEffect(() => {
@@ -134,9 +137,11 @@ export function AuthPage({ mode }: { mode: Mode }) {
       <h1>{title}</h1><p className="muted">{subtitle}</p>
       {mode === 'login' && location.state?.reset && <p className="notice" role="status">Senha atualizada. Entre com sua nova senha.</p>}
       {!backend && <p className="notice" role="status">A autenticação do Vigor Fit ainda não está configurada. Você pode conhecer o aplicativo pelo modo demonstração.</p>}
+      {emailAction && !emailAuthAvailable && <p className="notice" role="status">Este recurso será habilitado após a validação do envio real de e-mails. O login de contas existentes continua disponível.</p>}
+      {mode === 'login' && !emailAuthAvailable && <p className="notice" role="status">A recuperação de senha está temporariamente indisponível enquanto o envio de e-mails não for validado.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {message && <p className="notice" role="status">{message}</p>}
-      {needsToken ? (token ?
+      {emailAction && !emailAuthAvailable ? null : needsToken ? (token ?
         <button className="button primary" type="button" disabled={!submitAllowed} onClick={() => void verify()}>
           {busy ? 'Verificando…' : mode === 'confirm' ? 'Confirmar e-mail' : 'Verificar link de recuperação'}
         </button> : <p className="notice">Abra o link enviado ao seu e-mail. Se o link venceu, solicite outro.</p>
@@ -159,9 +164,9 @@ export function AuthPage({ mode }: { mode: Mode }) {
       </form>}
       <nav className="actions" aria-label="Opções de acesso">
         {mode !== 'login' && <Link className="text-link" to="/entrar">Entrar</Link>}
-        {mode !== 'signup' && <Link className="text-link" to="/criar-conta">Criar conta</Link>}
-        {mode !== 'forgot' && <Link className="text-link" to="/recuperar">Esqueci minha senha</Link>}
-        {mode === 'confirm' && <Link className="text-link" to="/reenviar">Reenviar confirmação</Link>}
+        {emailAuthAvailable && mode !== 'signup' && <Link className="text-link" to="/criar-conta">Criar conta</Link>}
+        {emailAuthAvailable && mode !== 'forgot' && <Link className="text-link" to="/recuperar">Esqueci minha senha</Link>}
+        {emailAuthAvailable && mode === 'confirm' && <Link className="text-link" to="/reenviar">Reenviar confirmação</Link>}
       </nav>
     </section>
   </div></PublicFrame>
@@ -172,7 +177,8 @@ export function Resend() {
   const [notice, setNotice] = useState('')
   return <PublicFrame><div className="access-content"><Back to="/entrar">Voltar ao login</Back>
     <section className="panel form-panel access-panel"><h1>Reenviar confirmação</h1>
-      <form onSubmit={async (event) => {
+      {!emailAuthAvailable && <p className="notice" role="status">O envio de e-mails ainda não foi validado para produção. Tente novamente quando esse serviço estiver disponível.</p>}
+      {emailAuthAvailable && <form onSubmit={async (event) => {
         event.preventDefault()
         if (!supabase || busy) return
         setBusy(true)
@@ -183,7 +189,7 @@ export function Resend() {
         } catch { setNotice('Não foi possível reenviar agora. Confira a conexão.') }
         finally { setBusy(false) }
       }}><label>E-mail<input name="email" type="email" autoComplete="email" required /></label>
-        <button className="button primary" disabled={busy || !supabase}>Reenviar confirmação</button></form>
+        <button className="button primary" disabled={busy || !supabase}>Reenviar confirmação</button></form>}
       {!supabase && <p className="notice">A autenticação ainda não está configurada.</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
     </section></div></PublicFrame>
