@@ -75,9 +75,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Validar configuração pública
+        env:
+          VIGOR_PUBLIC_EMAIL_VERIFIED: ${{ vars.VIGOR_PUBLIC_EMAIL_VERIFIED }}
         run: |
           [[ "$VITE_SUPABASE_URL" == https://* && "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]] ||
             { echo 'A publicação requer a URL HTTPS e uma chave publicável do Supabase.'; exit 1; }
+          [[ "$VIGOR_PUBLIC_EMAIL_VERIFIED" == true ]] ||
+            { echo 'Envio de confirmação e recuperação ainda não verificado no projeto de produção.'; exit 1; }
       - run: pnpm build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

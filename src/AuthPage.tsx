@@ -111,7 +111,6 @@ export function AuthPage({ mode }: { mode: Mode }) {
       } else if (mode === 'login') {
         const response = await backend.auth.signInWithPassword({ email, password })
         if (response.error) setError(authMessage(response.error))
-        else navigate('/', { replace: true })
       } else if (mode === 'forgot') {
         const response = await backend.auth.resetPasswordForEmail(email, { redirectTo: appBase.href })
         if (response.error) setError(authMessage(response.error))

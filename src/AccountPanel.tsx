@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Download, LogOut, ShieldCheck } from 'lucide-react'
-import { useNavigate } from 'react-router'
 import { DataTerms, PasswordField } from './AuthPage'
 import { snapshotSchema, type Snapshot } from './model'
 import type { Save } from './ProfilePage'
@@ -48,7 +47,6 @@ export function Migration({ account, data, save }: { account: Account; data: Sna
 }
 
 export function LogoutButton({ pending = false }: { pending?: boolean }) {
-  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   async function logout() {
     if (!supabase || busy) return
@@ -57,7 +55,6 @@ export function LogoutButton({ pending = false }: { pending?: boolean }) {
     try {
       const result = await supabase.auth.signOut({ scope: 'local' })
       if (result.error) throw result.error
-      navigate('/', { replace: true })
     } catch {
       // Clear the SDK's persisted credentials even if the device cannot revoke the session over the network.
       try { localStorage.removeItem(sessionKey); localStorage.removeItem(sessionKey + '-code-verifier') } catch { /* SDK memory ends when reloading. */ }
@@ -71,7 +68,6 @@ export function LogoutButton({ pending = false }: { pending?: boolean }) {
 }
 
 export function AccountPanel({ account, pending }: { account: Account; pending: boolean }) {
-  const navigate = useNavigate()
   const [form, setForm] = useState<'password' | 'delete' | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -106,8 +102,11 @@ export function AccountPanel({ account, pending }: { account: Account; pending: 
         const record = await repo.read()
         try { await repo.write(null, record.revision) } finally {
           clearVerifiedSession()
-          await supabase.auth.signOut({ scope: 'local' })
-          navigate('/', { replace: true, state: { deleted: true } })
+          const signOut = await supabase.auth.signOut({ scope: 'local' })
+          if (signOut.error) {
+            try { localStorage.removeItem(sessionKey) } catch { /* Reload also clears SDK memory. */ }
+            window.location.replace(new URL('./#/', document.baseURI).href)
+          }
         }
       }
     } catch { setError('Não foi possível concluir. Confira a conexão e tente novamente.') }

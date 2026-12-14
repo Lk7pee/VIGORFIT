@@ -42,8 +42,9 @@ async function linkFor(email: string, kind: 'confirmar' | 'redefinir') {
   return result
 }
 
-async function enter(page: Page, email: string, pass: string) {
-  await page.goto('./#/entrar')
+async function enter(page: Page, email: string, pass: string, fromWelcome = false) {
+  if (fromWelcome) await page.getByRole('link', { name: /Já tenho uma conta/ }).click()
+  else await page.goto('./#/entrar')
   await page.getByLabel('E-mail', { exact: true }).fill(email)
   await page.getByLabel('Senha', { exact: true }).fill(pass)
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
@@ -182,6 +183,7 @@ test('cadastro real, e-mail, ficha, outro aparelho, treino offline, recuperaçã
 
 test('migração consentida e isolamento de dados e fotos entre contas', async ({ page }) => {
   test.setTimeout(60000)
+  page.setDefaultTimeout(12000)
   const admin = client(runtime)
   const email = `owner-${randomUUID()}@example.com`
   const otherEmail = `other-${randomUUID()}@example.com`
@@ -231,7 +233,7 @@ test('migração consentida e isolamento de dados e fotos entre contas', async (
   await page.getByRole('link', { name: 'Perfil', exact: true }).click()
   await page.getByRole('button', { name: 'Sair da conta' }).click()
   await expect(page.getByRole('link', { name: /Já tenho uma conta/ })).toBeVisible()
-  await enter(page, otherEmail, password)
+  await enter(page, otherEmail, password, true)
   await expect(page.getByRole('heading', { name: 'Configure seu perfil de atleta' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Dados da versão anterior' })).toHaveCount(0)
 })
