@@ -1,0 +1,15 @@
+import { defineConfig, devices } from '@playwright/test'
+
+export default defineConfig({
+  testDir: './tests/browser',
+  use: { baseURL: 'http://127.0.0.1:4173/vigor-fit/', trace: 'retain-on-failure' },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'webkit-iphone', use: { ...devices['iPhone 13'] } },
+  ],
+  webServer: {
+    command: 'node scripts/preview-pages.mjs',
+    url: 'http://127.0.0.1:4173/vigor-fit/',
+    reuseExistingServer: !process.env.CI,
+  },
+})
