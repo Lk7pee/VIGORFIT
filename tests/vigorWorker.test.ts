@@ -87,6 +87,7 @@ test('distingue o avanço do download da inicialização na GPU', async () => {
   webllm.configure.mockImplementationOnce(({ initProgressCallback }) => {
     initProgressCallback({ progress: 1, text: 'Fetching param cache[28/28]' })
     initProgressCallback({ progress: 0.15, text: 'Loading model from cache[1/28]' })
+    initProgressCallback({ progress: 0.1, text: 'Preparing WebGPU pipeline' })
   })
   await worker.send({ type: 'load', model: models[0].id })
   expect(webllm.configure).toHaveBeenCalledWith(expect.objectContaining({
@@ -95,6 +96,7 @@ test('distingue o avanço do download da inicialização na GPU', async () => {
   expect(worker.messages).toEqual([
     { type: 'progress', value: 0, phase: 'download' },
     { type: 'progress', value: 100, phase: 'download' },
+    { type: 'progress', value: 15, phase: 'initialize' },
     { type: 'progress', value: 15, phase: 'initialize' },
     { type: 'done' },
   ])

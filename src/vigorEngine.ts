@@ -69,7 +69,8 @@ export class VigorEngine {
       let timeoutReason: Failure = request.type === 'load' ? 'network' : 'engine'
       const resetTimer = () => {
         clearTimeout(timeout)
-        timeout = setTimeout(() => finish(new EngineError(timeoutReason)), this.timeoutMs)
+        const limit = timeoutReason === 'network' ? this.timeoutMs * 2 : this.timeoutMs
+        timeout = setTimeout(() => finish(new EngineError(timeoutReason)), limit)
       }
       const receive = ({ data }: MessageEvent<WorkerReply>) => {
         if (data.type === 'done') finish()

@@ -27,13 +27,18 @@ async function load(modelId: typeof models[number]['id']) {
       throw new EngineError('storage')
     }
   }
-  send({ type: 'progress', value: 0, phase: cached ? 'initialize' : 'download' })
+  let phase: 'initialize' | 'download' = cached ? 'initialize' : 'download'
+  let value = 0
+  send({ type: 'progress', value, phase })
   engine = new MLCEngine({
     appConfig,
     logLevel: 'SILENT',
     initProgressCallback: ({ progress, text }) => {
-      const value = Number.isFinite(progress) ? Math.max(0, Math.min(100, Math.round(progress * 100))) : 0
-      const phase = cached || /loading model from cache|finish loading|compil/i.test(text) ? 'initialize' : 'download'
+      if (phase === 'download' && /loading model from cache|finish loading|compil/i.test(text)) {
+        phase = 'initialize'
+        value = 0
+      }
+      if (Number.isFinite(progress)) value = Math.max(value, Math.min(100, Math.round(progress * 100)))
       send({ type: 'progress', value, phase })
     },
   })
