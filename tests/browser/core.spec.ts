@@ -68,7 +68,7 @@ test('sessão demonstração com conclusão parcial, técnica e cronômetro inde
 test('PWA recarrega offline e não inicia a demonstração automaticamente', async ({ page, context }) => {
   await enterDemo(page)
   const scope = await activeScope(page)
-  expect(scope.endsWith('/vigor-fit/')).toBe(true)
+  expect(scope.endsWith('/VIGORFIT/')).toBe(true)
   await page.getByRole('link', { name: 'Treinos', exact: true }).click()
   await context.setOffline(true)
   await page.reload()

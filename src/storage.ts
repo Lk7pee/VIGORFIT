@@ -4,7 +4,7 @@ type Entry<T> = { revision: number; data: T | null }
 const store = 'profiles'
 const key = 'local'
 
-export function indexedRecords<T>(name: string) {
+export function indexedRecords<T>(name: string, recordKey = key) {
   const empty: Entry<T> = { revision: 0, data: null }
   let pending: Promise<IDBDatabase> | undefined
   const open = () => pending ??= new Promise((resolve, reject) => {
@@ -18,37 +18,48 @@ export function indexedRecords<T>(name: string) {
     request.onblocked = () => reject(new Error('Feche outras abas do Vigor Fit e tente novamente.'))
   }).catch((error) => { pending = undefined; throw error }) as Promise<IDBDatabase>
 
+  async function update(change: (entry: Entry<T>) => T | null | undefined) {
+    const db = await open()
+    return new Promise<Entry<T>>((resolve, reject) => {
+      const transaction = db.transaction(store, 'readwrite')
+      const table = transaction.objectStore(store)
+      const request = table.get(recordKey)
+      let entry = empty
+      let failure: unknown
+      request.onsuccess = () => {
+        entry = request.result ?? empty
+        try {
+          const data = change(entry)
+          if (data === undefined) return
+          entry = { revision: entry.revision + 1, data }
+          table.put(entry, recordKey)
+        } catch (error) {
+          failure = error
+          transaction.abort()
+        }
+      }
+      transaction.oncomplete = () => resolve(entry)
+      transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('O navegador interrompeu a gravação.'))
+    })
+  }
+
   return {
     async read() {
       const db = await open()
       return new Promise<Entry<T>>((resolve, reject) => {
-        const request = db.transaction(store).objectStore(store).get(key)
+        const request = db.transaction(store).objectStore(store).get(recordKey)
         request.onsuccess = () => resolve(request.result ?? empty)
         request.onerror = () => reject(request.error)
       })
     },
     async write(data: T | null, expectedRevision: number) {
-      const db = await open()
-      return new Promise<number>((resolve, reject) => {
-        const transaction = db.transaction(store, 'readwrite')
-        const table = transaction.objectStore(store)
-        const request = table.get(key)
-        const revision = expectedRevision + 1
-        let conflict = false
-        request.onsuccess = () => {
-          if ((request.result?.revision ?? 0) !== expectedRevision) {
-            conflict = true
-            transaction.abort()
-            return
-          }
-          table.put({ revision, data }, key)
-        }
-        transaction.oncomplete = () => resolve(revision)
-        transaction.onabort = () => reject(conflict
-          ? new Error('Outra aba alterou seus dados. Recarregue a página antes de continuar.')
-          : transaction.error ?? new Error('O navegador interrompeu a gravação.'))
+      const entry = await update(({ revision }) => {
+        if (revision !== expectedRevision) throw new Error('Outra aba alterou seus dados. Recarregue a página antes de continuar.')
+        return data
       })
+      return entry.revision
     },
+    update,
   }
 }
 

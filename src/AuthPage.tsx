@@ -29,6 +29,7 @@ export function DataTerms() {
   return <section className="data-terms"><h2>Termos de uso e privacidade</h2>
     <p>O Vigor Fit oferece acompanhamento de treino para adultos. Valide a ficha com um profissional habilitado se tiver dores ou restrições.</p>
     <p>A conta usa seu e-mail e senha para autenticação. Com sua autorização, o aplicativo guarda preferências, registros de treino, medidas e fotos opcionais em uma área privada do Supabase e em uma cópia offline neste aparelho.</p>
+      <p>O Vigor AI processa e guarda o histórico de conversa neste navegador. Você pode apagá-lo na tela do chat. A internet é usada pelo chat para baixar os arquivos do modelo quando necessário.</p>
     <p>No perfil, você pode exportar ou excluir seus registros, retirar sua autorização apagando a conta e sair deste aparelho. Em dispositivos compartilhados, encerre a sessão ao terminar. A cópia offline permanece vinculada à conta que a criou até a limpeza local ou exclusão confirmada.</p>
   </section>
 }

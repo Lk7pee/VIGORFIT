@@ -4,10 +4,11 @@ import { DataTerms, PasswordField } from './AuthPage'
 import { snapshotSchema, type Snapshot } from './model'
 import type { Save } from './ProfilePage'
 import { downloadBackup } from './storage'
-import { authMessage, sessionKey, supabase } from './supabase'
+import { appBase, authMessage, sessionKey, supabase } from './supabase'
 import { clearVerifiedSession, type Account } from './useAccess'
 import { accountRepository, legacyClaimKey, legacyRepository, mergeLegacy } from './useAccountData'
 import { safeImportedSnapshot } from './training'
+import { accountChatKey, chatRepository } from './vigorChat'
 
 export function Migration({ account, data, save }: { account: Account; data: Snapshot | null; save: Save }) {
   const [legacy, setLegacy] = useState<Snapshot | null>(null)
@@ -99,8 +100,12 @@ export function AccountPanel({ account, pending }: { account: Account; pending: 
           return
         }
         const repo = accountRepository(account.id)
-        const record = await repo.read()
-        try { await repo.write(null, record.revision) } finally {
+        try {
+          await Promise.all([
+            repo.update(() => null),
+            chatRepository(appBase.pathname, accountChatKey(account.id)).erase(),
+          ])
+        } finally {
           clearVerifiedSession()
           const signOut = await supabase.auth.signOut({ scope: 'local' })
           if (signOut.error) {
