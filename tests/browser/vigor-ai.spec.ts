@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { chromium, expect, test, type Page } from '@playwright/test'
 import { models } from '../../src/vigorEngine'
 
 async function openChat(page: Page) {
@@ -120,29 +120,33 @@ test.describe('worker simulado, sem pesos de modelo', () => {
   })
 })
 
-test('modelo real usa WebGPU e reabre a partir do cache offline', async ({ page, context, browserName }) => {
+test('modelo real usa WebGPU e reabre a partir do cache offline', async ({ browserName, baseURL }) => {
   test.skip(!!process.env.CI || process.env.VIGOR_REAL_AI !== '1' || browserName !== 'chromium', 'Teste manual com download dos pesos.')
   test.setTimeout(480_000)
-  await openChat(page)
-  const supported = await page.evaluate(async () => {
-    const gpu = (navigator as Navigator & {
-      gpu?: { requestAdapter(): Promise<{ features: ReadonlySet<string> } | null> }
-    }).gpu
-    return !!(await gpu?.requestAdapter())?.features.has('shader-f16')
-  })
-  test.skip(!supported, 'Este ambiente não oferece adaptador WebGPU com shader-f16.')
-  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
-  const prompt = page.getByRole('button', { name: 'Quando devo aumentar a carga?' })
-  await prompt.click()
-  await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 270_000 })
-  await expect(page.locator('.ai-status')).toContainText('IA local pronta')
-  console.log(await page.locator('.ai-status strong').innerText())
-  await expect(page.getByRole('log').getByText('IA local', { exact: true })).toBeVisible({ timeout: 75_000 })
-  await expect(page.getByRole('log').locator('.bubble').last()).toContainText(/carga|treino|técnica|peso|série/i)
-  await context.setOffline(true)
-  await openChat(page)
-  await prompt.click()
-  await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 75_000 })
-  await expect(page.locator('.ai-status')).toContainText('IA local pronta')
-  await expect(page.getByRole('log').getByText('IA local', { exact: true })).toHaveCount(2, { timeout: 90_000 })
+  const context = await chromium.launchPersistentContext('', { baseURL, headless: false })
+  try {
+    const page = context.pages()[0] ?? await context.newPage()
+    await openChat(page)
+    const supported = await page.evaluate(async () => {
+      const gpu = (navigator as Navigator & {
+        gpu?: { requestAdapter(): Promise<{ features: ReadonlySet<string> } | null> }
+      }).gpu
+      return !!(await gpu?.requestAdapter())?.features.has('shader-f16')
+    })
+    test.skip(!supported, 'Este ambiente não oferece adaptador WebGPU com shader-f16.')
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+    const prompt = page.getByRole('button', { name: 'Quando devo aumentar a carga?' })
+    await prompt.click()
+    await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 270_000 })
+    await expect(page.locator('.ai-status')).toContainText('IA local pronta')
+    console.log(await page.locator('.ai-status strong').innerText())
+    await expect(page.getByRole('log').getByText('IA local', { exact: true })).toBeVisible({ timeout: 75_000 })
+    await expect(page.getByRole('log').locator('.bubble').last()).toContainText(/carga|treino|técnica|peso|série/i)
+    await context.setOffline(true)
+    await openChat(page)
+    await prompt.click()
+    await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 75_000 })
+    await expect(page.locator('.ai-status')).toContainText('IA local pronta')
+    await expect(page.getByRole('log').getByText('IA local', { exact: true })).toHaveCount(2, { timeout: 90_000 })
+  } finally { await context.close() }
 })

@@ -23,17 +23,21 @@ afterEach(() => {
   vi.resetModules()
 })
 
-async function start({ supported = true, online = true, cached = false, free = 2_000_000_000 } = {}) {
+async function start({ supported = true, online = true, cached = false, opfs = false, free = 2_000_000_000 } = {}) {
   const messages: WorkerReply[] = []
   let receive: (event: { data: WorkerRequest }) => Promise<void>
   vi.stubGlobal('self', {
     addEventListener: (_: string, handler: typeof receive) => { receive = handler },
     postMessage: (message: WorkerReply) => messages.push(message),
   })
+  vi.stubGlobal('FileSystemFileHandle', opfs ? class { createWritable() {} } : undefined)
   vi.stubGlobal('navigator', {
     gpu: { requestAdapter: async () => supported ? { features: new Set(['shader-f16']) } : null },
     onLine: online,
-    storage: { estimate: async () => ({ quota: free + 100, usage: 100 }) },
+    storage: {
+      estimate: async () => ({ quota: free + 100, usage: 100 }),
+      getDirectory: async () => ({}),
+    },
   })
   webllm.hasModelInCache.mockResolvedValue(cached)
   webllm.reload.mockResolvedValue(undefined)
@@ -75,5 +79,23 @@ test('worker usa cache do WebLLM offline e repassa tokens em streaming', async (
   expect(webllm.generate).toHaveBeenCalledWith(expect.objectContaining({ stream: true }))
   expect(worker.messages.slice(2)).toEqual([
     { type: 'delta', text: 'Boa ' }, { type: 'delta', text: 'técnica.' }, { type: 'done' },
+  ])
+})
+
+test('distingue o avanço do download da inicialização na GPU', async () => {
+  const worker = await start({ opfs: true })
+  webllm.configure.mockImplementationOnce(({ initProgressCallback }) => {
+    initProgressCallback({ progress: 1, text: 'Fetching param cache[28/28]' })
+    initProgressCallback({ progress: 0.15, text: 'Loading model from cache[1/28]' })
+  })
+  await worker.send({ type: 'load', model: models[0].id })
+  expect(webllm.configure).toHaveBeenCalledWith(expect.objectContaining({
+    appConfig: expect.objectContaining({ cacheBackend: 'opfs', opfsAccessMode: 'auto' }),
+  }))
+  expect(worker.messages).toEqual([
+    { type: 'progress', value: 0, phase: 'download' },
+    { type: 'progress', value: 100, phase: 'download' },
+    { type: 'progress', value: 15, phase: 'initialize' },
+    { type: 'done' },
   ])
 })

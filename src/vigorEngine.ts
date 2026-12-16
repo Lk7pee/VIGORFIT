@@ -66,14 +66,19 @@ export class VigorEngine {
       if (this.active) { reject(new EngineError('engine')); return }
       const worker = this.worker ??= this.createWorker()
       let timeout: ReturnType<typeof setTimeout>
+      let timeoutReason: Failure = request.type === 'load' ? 'network' : 'engine'
       const resetTimer = () => {
         clearTimeout(timeout)
-        timeout = setTimeout(() => finish(new EngineError(request.type === 'load' ? 'network' : 'engine')), this.timeoutMs)
+        timeout = setTimeout(() => finish(new EngineError(timeoutReason)), this.timeoutMs)
       }
       const receive = ({ data }: MessageEvent<WorkerReply>) => {
         if (data.type === 'done') finish()
         else if (data.type === 'error') finish(new EngineError(data.reason))
-        else { resetTimer(); progress(data) }
+        else {
+          if (data.type === 'progress' && data.phase === 'initialize') timeoutReason = 'engine'
+          resetTimer()
+          progress(data)
+        }
       }
       const crash = () => finish(new EngineError('engine'))
       const cancel = () => finish(new EngineError('cancelled'))

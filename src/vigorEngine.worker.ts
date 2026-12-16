@@ -11,7 +11,14 @@ async function load(modelId: typeof models[number]['id']) {
   if (!adapter?.features.has('shader-f16')) throw new EngineError('unsupported')
 
   const model = models.find(({ id }) => id === modelId)!
-  const appConfig = { ...prebuiltAppConfig, cacheBackend: 'indexeddb' } as const
+  const fileHandle = globalThis.FileSystemFileHandle?.prototype
+  const canWriteFiles = fileHandle && ('createSyncAccessHandle' in fileHandle || 'createWritable' in fileHandle)
+  const directory = canWriteFiles && await navigator.storage?.getDirectory?.().catch(() => undefined)
+  const appConfig = {
+    ...prebuiltAppConfig,
+    cacheBackend: directory ? 'opfs' : 'indexeddb',
+    opfsAccessMode: 'auto',
+  } as const
   const cached = await hasModelInCache(modelId, appConfig).catch(() => false)
   if (!cached) {
     if (navigator.onLine === false) throw new EngineError('offline')
@@ -26,7 +33,7 @@ async function load(modelId: typeof models[number]['id']) {
     logLevel: 'SILENT',
     initProgressCallback: ({ progress, text }) => {
       const value = Number.isFinite(progress) ? Math.max(0, Math.min(100, Math.round(progress * 100))) : 0
-      const phase = cached || value === 100 || /load.*gpu|compil/i.test(text) ? 'initialize' : 'download'
+      const phase = cached || /loading model from cache|finish loading|compil/i.test(text) ? 'initialize' : 'download'
       send({ type: 'progress', value, phase })
     },
   })
