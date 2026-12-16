@@ -30,7 +30,6 @@ async function start({ supported = true, online = true, cached = false, free = 2
     addEventListener: (_: string, handler: typeof receive) => { receive = handler },
     postMessage: (message: WorkerReply) => messages.push(message),
   })
-  vi.stubGlobal('caches', {})
   vi.stubGlobal('navigator', {
     gpu: { requestAdapter: async () => supported ? { features: new Set(['shader-f16']) } : null },
     onLine: online,
@@ -53,7 +52,7 @@ test('worker verifica WebGPU antes de consultar ou baixar o modelo', async () =>
 test('worker evita download sem rede ou espaço', async () => {
   let worker = await start({ online: false })
   await worker.send({ type: 'load', model: models[0].id })
-  expect(worker.messages).toEqual([{ type: 'error', reason: 'network' }])
+  expect(worker.messages).toEqual([{ type: 'error', reason: 'offline' }])
   vi.resetModules()
   worker = await start({ free: 20_000_000 })
   await worker.send({ type: 'load', model: models[0].id })
@@ -64,7 +63,7 @@ test('worker evita download sem rede ou espaço', async () => {
 test('worker usa cache do WebLLM offline e repassa tokens em streaming', async () => {
   const worker = await start({ online: false, cached: true, free: 1 })
   await worker.send({ type: 'load', model: models[0].id })
-  expect(webllm.hasModelInCache).toHaveBeenCalledWith(models[0].id, expect.objectContaining({ cacheBackend: 'cache' }))
+  expect(webllm.hasModelInCache).toHaveBeenCalledWith(models[0].id, expect.objectContaining({ cacheBackend: 'indexeddb' }))
   expect(webllm.reload).toHaveBeenCalledWith(models[0].id)
   expect(worker.messages).toEqual([{ type: 'progress', value: 0, phase: 'initialize' }, { type: 'done' }])
   webllm.generate.mockImplementation(async function* () {

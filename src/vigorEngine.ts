@@ -5,7 +5,7 @@ export const models = [
   { id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', label: 'Qwen2.5 0,5B', download: 290_000_000 },
 ] as const
 type Model = typeof models[number]
-type Failure = 'unsupported' | 'hardware' | 'storage' | 'network' | 'cancelled' | 'engine'
+type Failure = 'unsupported' | 'hardware' | 'storage' | 'network' | 'offline' | 'cancelled' | 'engine'
 
 export type WorkerRequest =
   | { type: 'load'; model: Model['id'] }
@@ -32,7 +32,7 @@ export function classifyEngineError(error: unknown): Failure {
     if (/^(WebGPUNotAvailableError|WebGPUNotFoundError|ShaderF16SupportError)$/.test(error.name)) return 'unsupported'
     if (/^(GpuOutOfMemoryError|DeviceLostError|FeatureSupportError)$/i.test(error.name)
       || /out of (?:gpu )?memory|insufficient (?:gpu )?memory|buffer size (?:exceeds|is too large)|webgpu device was lost/i.test(error.message)) return 'hardware'
-    if (error.name === 'QuotaExceededError') return 'storage'
+    if (error.name === 'QuotaExceededError' || /quotaexceedederror|serialized value is too large/i.test(error.message)) return 'storage'
     if (error.name === 'NetworkError' || /failed to fetch|fetch failed|load failed|network|http status|cannot fetch/i.test(error.message)) return 'network'
   }
   return 'engine'
@@ -117,7 +117,7 @@ export class VigorEngine {
         return this.status
       } catch (error) {
         const reason = classifyEngineError(error)
-        if (reason === 'hardware' && index === 0 && !signal.aborted) continue
+        if (index === 0 && !signal.aborted && ['hardware', 'storage', 'offline'].includes(reason)) continue
         update({ type: 'rules', reason })
       }
       break

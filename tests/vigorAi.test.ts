@@ -85,12 +85,12 @@ test('sem WebGPU mantém o modo de regras e evita criar o worker', async () => {
   expect(make).not.toHaveBeenCalled()
 })
 
-test('tenta o modelo menor após erro de GPU, publica tokens e reutiliza o worker pronto', async () => {
+test.each(['hardware', 'storage', 'offline'] as const)('tenta o modelo menor após erro de %s e reutiliza o worker pronto', async (reason) => {
   const requested: string[] = []
   const { engine, make } = engineWith((request, worker) => {
     if (request.type === 'load') {
       requested.push(request.model)
-      if (request.model === models[0].id) { worker.send({ type: 'error', reason: 'hardware' }); return }
+      if (request.model === models[0].id) { worker.send({ type: 'error', reason }); return }
       worker.send({ type: 'progress', value: 45, phase: 'download' })
     } else {
       worker.send({ type: 'delta', text: 'Mantenha ' })

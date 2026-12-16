@@ -11,11 +11,10 @@ async function load(modelId: typeof models[number]['id']) {
   if (!adapter?.features.has('shader-f16')) throw new EngineError('unsupported')
 
   const model = models.find(({ id }) => id === modelId)!
-  const cacheBackend = typeof caches === 'undefined' ? 'indexeddb' : 'cache'
-  const appConfig = { ...prebuiltAppConfig, cacheBackend } as const
+  const appConfig = { ...prebuiltAppConfig, cacheBackend: 'indexeddb' } as const
   const cached = await hasModelInCache(modelId, appConfig).catch(() => false)
   if (!cached) {
-    if (navigator.onLine === false) throw new EngineError('network')
+    if (navigator.onLine === false) throw new EngineError('offline')
     const estimate = await navigator.storage?.estimate?.().catch(() => undefined)
     if (estimate?.quota != null && estimate.usage != null && estimate.quota - estimate.usage < model.download) {
       throw new EngineError('storage')

@@ -59,6 +59,7 @@ const fallbackLabels = {
   hardware: 'A GPU não conseguiu carregar o modelo.',
   storage: 'O navegador está com pouco espaço para guardar o modelo. Libere espaço para tentar novamente.',
   network: 'O download está indisponível ou foi interrompido. Confira a conexão e tente novamente.',
+  offline: 'Conecte-se à internet para baixar os arquivos do modelo.',
   cancelled: 'A operação foi cancelada.',
   engine: 'O modelo encontrou um erro. Você pode tentar inicializá-lo novamente.',
 }
@@ -163,7 +164,7 @@ export function Recommend({ data, engine, scope, owner, limit }: {
     <PageTitle title="Vigor AI" subtitle="Seu treinador virtual para entender a ficha, acompanhar a evolução e planejar o próximo treino." />
     <section className="panel form-panel ai-panel">
       <div className="ai-intro"><span className="tile-icon violet"><Sparkles size={22} /></span><div><h2>Como posso ajudar com seu treino?</h2>
-        <p className="muted">As mensagens são processadas e guardadas neste navegador. O primeiro uso da IA pode baixar até cerca de 880 MB. A internet é usada pelo chat para obter os arquivos do modelo.</p></div></div>
+        <p className="muted">As mensagens são processadas e guardadas neste navegador. A internet é usada pelo chat para baixar os arquivos quando necessário. O modelo principal ocupa cerca de 880 MB e o mais leve, 290 MB.</p></div></div>
       <div className="ai-status">
         <div role="status">
           {status.type === 'idle' && <strong>IA local disponível para inicialização</strong>}

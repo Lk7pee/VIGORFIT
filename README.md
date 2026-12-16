@@ -55,7 +55,7 @@ Abra o endereço publicado no Safari. Use **Compartilhar → Adicionar à Tela d
 
 ## Vigor AI
 
-O chat usa WebLLM e WebGPU em um Web Worker, com respostas em português baseadas na ficha, nos equipamentos e nas séries registradas. O primeiro envio elegível inicia o carregamento do Qwen2.5 1,5B (cerca de 880 MB). Se a GPU não comportar o modelo, o app tenta o Qwen2.5 0,5B (cerca de 290 MB). O navegador reaproveita os arquivos em cache. Quando o WebGPU está indisponível ou o carregamento falha, o assistente usa as regras locais de treino.
+O chat usa WebLLM e WebGPU em um Web Worker, com respostas em português baseadas na ficha, nos equipamentos e nas séries registradas. O primeiro envio elegível inicia o carregamento do Qwen2.5 1,5B (cerca de 880 MB). Se houver limitação de GPU ou espaço, o app tenta o Qwen2.5 0,5B (cerca de 290 MB). O navegador reaproveita os arquivos do modelo pelo cache IndexedDB do WebLLM. Quando o WebGPU está indisponível ou o carregamento falha, o assistente usa as regras locais de treino.
 
 O IndexedDB guarda as últimas 50 trocas, com limite local de 10 perguntas por dia para cada conta e 3 na demonstração. Mensagens e dados de treino são processados no aparelho. A opção **Limpar conversa** apaga o histórico local sem renovar a cota. O chat sugere mudanças que o atleta pode confirmar na ficha.
 

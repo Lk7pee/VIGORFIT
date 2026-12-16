@@ -136,6 +136,7 @@ test('modelo real usa WebGPU e reabre a partir do cache offline', async ({ page,
   await prompt.click()
   await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 270_000 })
   await expect(page.locator('.ai-status')).toContainText('IA local pronta')
+  console.log(await page.locator('.ai-status strong').innerText())
   await expect(page.getByRole('log').getByText('IA local', { exact: true })).toBeVisible({ timeout: 75_000 })
   await expect(page.getByRole('log').locator('.bubble').last()).toContainText(/carga|treino|técnica|peso|série/i)
   await context.setOffline(true)
