@@ -95,7 +95,7 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
   expect(savedSession.some(([key]) => key.startsWith('vigor-fit-auth:'))).toBe(true)
   const origin = await page.evaluate(() => location.origin)
   const reopened = await browser.newContext({
-    baseURL: 'http://127.0.0.1:4173/vigor-fit/',
+    baseURL: 'http://127.0.0.1:4173/VIGORFIT/',
     storageState: { cookies: [], origins: [{ origin, localStorage: savedSession.map(([name, value]) => ({ name, value })) }] },
   })
   try {
@@ -139,7 +139,7 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
 
   // Keep the offline test's network process separate from the second device on WebKit.
   const secondBrowser = await browser.browserType().launch()
-  const another = await secondBrowser.newContext({ baseURL: 'http://127.0.0.1:4173/vigor-fit/' })
+  const another = await secondBrowser.newContext({ baseURL: 'http://127.0.0.1:4173/VIGORFIT/' })
   try {
     const otherPage = await another.newPage()
     otherPage.setDefaultTimeout(12000)
@@ -157,10 +157,21 @@ test('cadastro privado entra automaticamente, mantém sessão, altera senha, sin
       expect(download.suggestedFilename()).toMatch(/^vigor-fit/)
     } else await expect(downloadButton).toBeVisible()
 
+    await otherPage.getByRole('link', { name: 'Vigor AI' }).click()
+    await expect(otherPage.getByText('10 de 10 mensagens disponíveis hoje')).toBeVisible()
+    const question = otherPage.getByRole('textbox', { name: 'Sua pergunta' })
+    await question.fill('Senti dor durante o treino. Posso continuar?')
+    await question.press('Enter')
+    await expect(otherPage.getByRole('log')).toContainText('interrompa o movimento')
+    await expect(otherPage.getByText('9 de 10 mensagens disponíveis hoje')).toBeVisible()
+    await otherPage.getByRole('link', { name: 'Perfil', exact: true }).click()
     await otherPage.getByRole('button', { name: 'Sair da conta' }).click()
     await expect(otherPage.getByRole('link', { name: /Já tenho uma conta/ })).toBeVisible()
     await enter(otherPage, email, password)
     await expect(otherPage.getByRole('heading', { name: /Mariana/ })).toBeVisible()
+    await otherPage.getByRole('link', { name: 'Vigor AI' }).click()
+    await expect(otherPage.getByRole('log')).toContainText('Senti dor durante o treino.')
+    await expect(otherPage.getByText('9 de 10 mensagens disponíveis hoje')).toBeVisible()
     await otherPage.getByRole('link', { name: 'Perfil', exact: true }).click()
     await otherPage.getByRole('button', { name: 'Alterar senha' }).click()
     await otherPage.locator('input[name="current"]').fill(password)
@@ -218,7 +229,7 @@ test('migração consentida e isolamento de dados e fotos entre contas', async (
   await page.goto('./')
   await page.evaluate(async (data) => {
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open('vigor-fit-v1:/vigor-fit/', 1)
+      const request = indexedDB.open('vigor-fit-v1:/VIGORFIT/', 1)
       request.onupgradeneeded = () => request.result.createObjectStore('profiles')
       request.onerror = () => reject(request.error)
       request.onsuccess = () => {

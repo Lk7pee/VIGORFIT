@@ -295,14 +295,25 @@
   .progress-photo { display: block; max-height: 410px; border-radius: 11px; margin: 10px 0; }
 
   .ai-intro { display: flex; align-items: flex-start; gap: 13px; }
+  .ai-intro .tile-icon { flex-shrink: 0; }
+  .ai-intro h2 { font-size: clamp(27px, 4vw, 38px); }
+  .ai-status { display: grid; justify-items: start; gap: 9px; padding: 12px; margin-block: 16px; border: 1px solid #3a2e4f; background: #1d1729; border-radius: 10px; }
+  .ai-status strong { color: var(--lavender); }
+  .ai-status p { margin-top: 4px; font-size: .875rem; color: var(--muted); }
+  .ai-status progress { width: min(100%, 30rem); height: 10px; accent-color: var(--violet); }
   .ai-panel .prompts { margin: 15px 0; }
   .ai-panel .prompts .button { justify-content: flex-start; text-align: left; }
-  .messages { display: grid; gap: 11px; }
+  .messages { display: grid; gap: 11px; max-height: min(60vh, 36rem); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .messages:has(.exchange) { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #0d0e13; }
+  .chat-log { display: grid; gap: 14px; }
   .exchange { display: grid; gap: 6px; }
-  .bubble { padding: 9px 12px; border-radius: 10px; background: #1a1923; max-width: min(85%, 620px); }
+  .bubble { justify-self: start; padding: 9px 12px; border-radius: 10px; background: #1a1923; max-width: min(92%, 620px); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .bubble small { color: var(--lavender); display: block; margin-bottom: 4px; }
   .bubble.user { justify-self: end; color: #eadfff; background: #31244b; }
   .chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin: 14px 0; }
   .chat-form > button.button { margin: 0; }
+  .ai-footer, .ai-clear { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .ai-clear { margin-top: 12px; }
   .access-shell { min-height: 100dvh; background: radial-gradient(ellipse at top right, #181124, var(--bg) 66%); }
   .access-shell > header {
     min-height: 68px; display: flex; align-items: center; border-bottom: 1px solid var(--line);

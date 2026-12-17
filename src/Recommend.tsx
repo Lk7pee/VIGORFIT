@@ -1,16 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Send, Sparkles } from 'lucide-react'
+import { Send, Sparkles, Trash2 } from 'lucide-react'
 import { exercisesById } from './catalog'
 import type { RecommendationService } from './model'
 import type { Snapshot } from './model'
 import { equivalent, progression, trainingSummary } from './training'
 import { PageTitle } from './ui'
+import { chatRepository, messagesLeft, type ChatTurn } from './vigorChat'
+import { chatMessages, normalize, safetyQuestion } from './vigorContext'
+import { browserCanUseModel, type EngineStatus, type VigorEngine } from './vigorEngine'
 
-const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const prompts = [
-  'Hoje estou cansado. Posso adaptar o treino?', 'Qual exercício posso substituir?',
-  'Quando devo aumentar a carga?', 'Como treinar pernas duas vezes por semana?', 'Como retornar após uma pausa?',
+  'Como está minha evolução recente?', 'Qual exercício posso substituir?',
+  'Quando devo aumentar a carga?', 'Hoje estou cansado. Posso adaptar o treino?',
 ]
 
 export const localRecommendations: RecommendationService = {
@@ -18,7 +20,7 @@ export const localRecommendations: RecommendationService = {
     const text = normalize(question)
     const workout = data.draft?.workout ?? trainingSummary(data).upcoming
     const planned = workout?.exercises ?? []
-    if (data.profile.restrictions || /\b(dor|lesao|machuquei|tontura|restricao)\b/.test(text)) {
+    if (data.profile.restrictions || safetyQuestion(text)) {
       return 'Se houver dor ou outra limitação, interrompa o movimento que a provoca e procure um profissional habilitado para avaliar o retorno. Você pode atualizar suas restrições no perfil.'
     }
     if (/cans|fadig|exaus/.test(text)) {
@@ -52,33 +54,169 @@ export const localRecommendations: RecommendationService = {
   },
 }
 
-export function Recommend({ data, service = localRecommendations }: { data: Snapshot; service?: RecommendationService }) {
+const fallbackLabels = {
+  unsupported: 'O WebGPU compatível está indisponível neste navegador ou dispositivo.',
+  hardware: 'A GPU não conseguiu carregar o modelo.',
+  storage: 'O navegador está com pouco espaço para guardar o modelo. Libere espaço para tentar novamente.',
+  network: 'O download está indisponível ou foi interrompido. Confira a conexão e tente novamente.',
+  offline: 'Conecte-se à internet para baixar os arquivos do modelo.',
+  cancelled: 'A operação foi cancelada.',
+  engine: 'O modelo encontrou um erro. Você pode tentar inicializá-lo novamente.',
+}
+
+export function Recommend({ data, engine, scope, owner, limit }: {
+  data: Snapshot; engine: VigorEngine; scope: string; owner: string; limit: number
+}) {
+  const repository = useMemo(() => chatRepository(scope, owner), [scope, owner])
   const [field, setField] = useState('')
-  const [messages, setMessages] = useState<{ question: string; reply: string }[]>([])
+  const [history, setHistory] = useState<Awaited<ReturnType<typeof repository.read>>>()
+  const [status, setStatus] = useState<EngineStatus>(() => engine.status.type === 'idle' && !browserCanUseModel()
+    ? { type: 'rules', reason: 'unsupported' } : engine.status)
+  const [pending, setPending] = useState<ChatTurn>()
   const [loading, setLoading] = useState(false)
-  async function send(question: string) {
-    const text = question.trim()
-    if (!text || loading) return
-    setField('')
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [error, setError] = useState('')
+  const [reload, setReload] = useState(0)
+  const operation = useRef<AbortController | null>(null)
+  const log = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
+  const remaining = history ? messagesLeft(history, limit) : 0
+  const canSend = !!history && remaining > 0 && !loading
+  const preparing = status.type === 'checking' || status.type === 'alternate' || status.type === 'loading'
+
+  useEffect(() => {
+    let alive = true
+    const refresh = async () => {
+      try {
+        const state = await repository.read()
+        if (alive && !operation.current) { setHistory(state); setError('') }
+      } catch {
+        if (alive) setError('O histórico local está indisponível. Verifique se o navegador permite o armazenamento.')
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 60_000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      alive = false
+      operation.current?.abort()
+      operation.current = null
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [repository, reload])
+  useEffect(() => {
+    const node = log.current
+    if (node && atBottom.current) node.scrollTop = node.scrollHeight
+  }, [history?.turns.length, pending])
+
+  async function run(action: (signal: AbortSignal) => Promise<void>) {
+    if (operation.current) return
+    const control = new AbortController()
+    operation.current = control
     setLoading(true)
+    setError('')
     try {
-      const reply = await service.reply(text, data)
-      setMessages((history) => [...history, { question: text, reply }])
-    } finally { setLoading(false) }
+      await action(control.signal)
+    } catch {
+      if (operation.current === control) setError('Não foi possível salvar ou ler a conversa. Tente novamente.')
+    } finally {
+      if (operation.current === control) {
+        operation.current = null
+        setPending(undefined)
+        setLoading(false)
+      }
+    }
   }
-  function submit(event: FormEvent) { event.preventDefault(); void send(field) }
+
+  function send(question: string) {
+    const text = question.trim()
+    if (!text || !canSend) return
+    void run(async (signal) => {
+      const { accepted, state } = await repository.reserve(limit)
+      if (!operation.current) return
+      setHistory(state)
+      if (!accepted) return
+      setField('')
+      setConfirmClear(false)
+      atBottom.current = true
+      let turn: ChatTurn = { question: text, reply: '', mode: 'rules' }
+      setPending(turn)
+      if (!safetyQuestion(text)) {
+        const next = await engine.prepare(signal, setStatus)
+        if (next.type === 'ready') {
+          try {
+            const reply = await engine.generate(chatMessages(data, text, state.turns), signal, (piece) => {
+              if (operation.current) setPending({ question: text, reply: piece, mode: 'ai' })
+            })
+            turn = { question: text, reply, mode: 'ai' }
+          } catch { if (operation.current) setStatus(engine.status) }
+        }
+      }
+      if (turn.mode === 'rules') turn.reply = await localRecommendations.reply(text, data)
+      const saved = await repository.append(state.epoch, turn)
+      if (operation.current) setHistory(saved)
+    })
+  }
+
+  function submit(event: FormEvent) { event.preventDefault(); send(field) }
   return <>
-    <PageTitle title="Vigor AI" subtitle="Consulte recomendações locais com base na sua ficha e no seu histórico." />
+    <PageTitle title="Vigor AI" subtitle="Seu treinador virtual para entender a ficha, acompanhar a evolução e planejar o próximo treino." />
     <section className="panel form-panel ai-panel">
       <div className="ai-intro"><span className="tile-icon violet"><Sparkles size={22} /></span><div><h2>Como posso ajudar com seu treino?</h2>
-        <p className="muted">As respostas usam regras de treinamento e funcionam offline. Para validar um treino com limitações, fale com um profissional habilitado.</p></div></div>
-      <div className="actions prompts">{prompts.map((prompt) => <button key={prompt} className="button outline" disabled={loading} onClick={() => void send(prompt)}>{prompt}</button>)}</div>
-      <div className="messages" role="log" aria-live="polite">{messages.map((message, index) => <div className="exchange" key={index}>
-        <p className="bubble user">{message.question}</p><p className="bubble">{message.reply}</p></div>)}</div>
-      <form className="chat-form" onSubmit={submit}><label className="sr-only" htmlFor="question">Sua pergunta</label>
-        <input id="question" maxLength={400} placeholder="Escreva sua pergunta sobre o treino…" value={field} onChange={(event) => setField(event.target.value)} />
-        <button className="button primary" type="submit" disabled={!field.trim() || loading} aria-label="Enviar pergunta"><Send size={18} /></button></form>
-      <Link className="text-link" to="/treinos">Abrir programação</Link>
+        <p className="muted">As mensagens são processadas e guardadas neste navegador. A internet é usada pelo chat para baixar os arquivos quando necessário. O modelo principal ocupa cerca de 880 MB e o mais leve, 290 MB.</p></div></div>
+      <div className="ai-status">
+        <div role="status">
+          {status.type === 'idle' && <strong>IA local disponível para inicialização</strong>}
+          {status.type === 'ready' && <strong>IA local pronta · {status.model.label}</strong>}
+          {status.type === 'rules' && <><strong>Modo de contingência · regras de treino</strong><p>{fallbackLabels[status.reason]}</p></>}
+          {status.type === 'checking' && <strong>Verificando dispositivo e cache</strong>}
+          {status.type === 'alternate' && <strong>Tentando o modelo mais leve · {status.model.label}</strong>}
+          {status.type === 'loading' && <strong>{status.phase === 'download' ? 'Baixando' : 'Inicializando'} {status.model.label}</strong>}
+        </div>
+        {status.type === 'loading' && <progress aria-label="Progresso do modelo" max={100} value={status.value || undefined} />}
+        {preparing && <button className="button outline" onClick={() => operation.current?.abort()}>Cancelar carregamento</button>}
+        {status.type === 'rules' && status.reason !== 'unsupported' && <button className="button outline" disabled={loading}
+          onClick={() => void run(async (signal) => { await engine.prepare(signal, setStatus, true) })}>Tentar carregar a IA novamente</button>}
+      </div>
+      {error && <div className="notice error" role="alert">{error} {!history && <button className="button outline" onClick={() => setReload((value) => value + 1)}>Reabrir histórico</button>}</div>}
+      <div className="actions prompts">{prompts.map((prompt) => <button key={prompt} className="button outline" disabled={!canSend} onClick={() => send(prompt)}>{prompt}</button>)}</div>
+      <div className="messages" ref={log} onScroll={(event) => {
+        const node = event.currentTarget
+        atBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 40
+      }}>
+        <div className="chat-log" role="log" aria-label="Conversa com Vigor AI">{history?.turns.map((turn, index) => <div className="exchange" key={index}>
+          <p className="bubble user">{turn.question}</p>
+          <div className="bubble"><small>{turn.mode === 'ai' ? 'IA local' : 'Regras de treino'}</small><p>{turn.reply}</p></div>
+        </div>)}</div>
+        {pending && <div className="exchange">
+          <p className="bubble user">{pending.question}</p>
+          <div className="bubble">{pending.reply
+            ? <><small>IA local</small><p>{pending.reply}</p></>
+            : <p role="status">{preparing ? 'Preparando o modelo…' : 'Preparando a resposta…'}</p>}</div>
+        </div>}
+      </div>
+      <form className="chat-form" onSubmit={submit}>
+        <label className="sr-only" htmlFor="question">Sua pergunta</label>
+        <input id="question" maxLength={400} placeholder="Escreva sua pergunta sobre o treino…" value={field}
+          onChange={(event) => setField(event.target.value)} disabled={!history || remaining === 0} />
+        <button className="button primary" type="submit" disabled={!field.trim() || !canSend} aria-label="Enviar pergunta"><Send size={18} /></button>
+      </form>
+      <div className="ai-footer">
+        <small className="muted" aria-live="polite">{history ? (remaining
+          ? `${remaining} de ${limit} mensagens disponíveis hoje` : 'Limite diário atingido. Volte amanhã.') : 'Carregando histórico local…'}</small>
+        <Link className="text-link" to="/treinos">Abrir programação</Link>
+        {!!history?.turns.length && <button className="button outline" disabled={loading} onClick={() => setConfirmClear(true)}>
+          <Trash2 size={16} />Limpar conversa</button>}
+      </div>
+      {confirmClear && <div className="actions ai-clear">
+        <span>Apagar o histórico desta conversa neste navegador?</span>
+        <button className="button danger" disabled={loading} onClick={() => void run(async () => {
+          setHistory(await repository.clear())
+          setConfirmClear(false)
+        })}>Apagar histórico</button>
+        <button className="button outline" onClick={() => setConfirmClear(false)}>Manter conversa</button>
+      </div>}
     </section>
   </>
 }

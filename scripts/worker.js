@@ -3,6 +3,7 @@ const key = prefix + '__REVISION__'
 const assets = __ASSETS__
 const index = new URL('index.html', self.registration.scope).href
 const assetUrls = new Set(assets.map((file) => new URL(file, self.registration.scope).href))
+const lazyUrls = new Set(__LAZY__.map((file) => new URL(file, self.registration.scope).href))
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -27,5 +28,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(caches.open(key).then(async (cache) => await cache.match(index) ?? fetch(request)))
   } else if (assetUrls.has(request.url)) {
     event.respondWith(caches.open(key).then(async (cache) => await cache.match(request) ?? fetch(request)))
+  } else if (lazyUrls.has(request.url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(key).catch(() => undefined)
+      const cached = await cache?.match(request)
+      if (cached) return cached
+      const response = await fetch(request)
+      if (response.ok) await cache?.put(request, response.clone()).catch(() => undefined)
+      return response
+    })())
   }
 })

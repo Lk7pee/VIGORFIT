@@ -17,6 +17,8 @@ import { useAccess, type Account } from './useAccess'
 import { useAccountData } from './useAccountData'
 import { downloadBackup } from './storage'
 import { appBase } from './supabase'
+import { accountChatKey, demoChatKey } from './vigorChat'
+import { VigorEngine } from './vigorEngine'
 
 const links = [
   { to: '/', label: 'Início', icon: House },
@@ -80,18 +82,21 @@ function AccountWorkspace({ account, accessError }: { account: Account; accessEr
       {syncInfo}{migration}<ProfilePage name={account.name} data={null} save={state.save} />{accountPanel}
     </div></PublicFrame>
   }
-  return <Workspace data={state.data} save={state.save}
+  return <Workspace data={state.data} save={state.save} accountId={account.id}
     cloudStatus={state.pending ? 'Alterações pendentes' : 'Conta sincronizada'}
     feedback={syncInfo} profile={<>{migration}<ProfilePage data={state.data} save={state.save} />{accountPanel}</>} />
 }
 
-function Workspace({ data, save, demoExit, profile, cloudStatus, feedback }: {
-  data: Snapshot; save: Save; demoExit?(): void; profile: ReactNode; cloudStatus?: string; feedback?: ReactNode
+function Workspace({ data, save, accountId, demoExit, profile, cloudStatus, feedback }: {
+  data: Snapshot; save: Save; accountId?: string; demoExit?(): void; profile: ReactNode; cloudStatus?: string; feedback?: ReactNode
 }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [offline, setOffline] = useState(!navigator.onLine)
   const [startError, setStartError] = useState('')
+  const [engine] = useState(() => new VigorEngine(() =>
+    new Worker(new URL('./vigorEngine.worker.ts', import.meta.url), { type: 'module' })))
+  useEffect(() => () => engine.dispose(), [engine])
   useEffect(() => {
     const onStatus = () => setOffline(!navigator.onLine)
     window.addEventListener('online', onStatus)
@@ -146,7 +151,8 @@ function Workspace({ data, save, demoExit, profile, cloudStatus, feedback }: {
         <Route path="progresso" element={<Progress data={data} />} />
         <Route path="progresso/corpo" element={<Body data={data} save={save} />} />
         <Route path="progresso/:id" element={<SummaryRoute data={data} />} />
-        <Route path="vigor-ai" element={<Recommend data={data} />} />
+        <Route path="vigor-ai" element={<Recommend data={data} engine={engine} scope={appBase.pathname}
+          owner={accountId ? accountChatKey(accountId) : demoChatKey} limit={accountId ? 10 : 3} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </main>

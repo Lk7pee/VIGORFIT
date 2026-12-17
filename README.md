@@ -19,7 +19,7 @@ pnpm build
 pnpm run preview:pages
 ```
 
-Abra [localhost:4173/vigor-fit/](http://127.0.0.1:4173/vigor-fit/) e aguarde o primeiro carregamento online. Depois, abra uma aba interna como Treinos, coloque o navegador offline e recarregue a página.
+Abra [localhost:4173/VIGORFIT/](http://127.0.0.1:4173/VIGORFIT/) e aguarde o primeiro carregamento online. Depois, abra uma aba interna como Treinos, coloque o navegador offline e recarregue a página.
 
 Para executar os cenários de navegador depois do build:
 
@@ -51,7 +51,15 @@ Abra o endereço publicado no Safari. Use **Compartilhar → Adicionar à Tela d
 - A lista de exercícios cruza equipamentos confirmados, movimentos excluídos, barras livres e os grupos musculares a evitar, incluindo os secundários. As máquinas da academia são selecionadas individualmente.
 - O retorno recebe uma fase de readaptação. **Treinos → Recalcular ficha** incorpora as informações de esforço e técnica do histórico recente. O perfil em demonstração tem dados fictícios, academia Selfit, máquinas e polias e barras bloqueadas. No perfil pessoal, marque Halteres apenas se quiser incluí-los.
 - As sugestões de aumento de carga exigem duas sessões no topo da faixa, com a mesma carga, margem de esforço e técnica confirmada. A sugestão aparece na ficha e na execução, e o usuário decide a carga real. [Diretrizes de treino resistido para adultos do ACSM](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/).
-- A ficha automática fica suspensa quando o usuário informa dor, lesão ou outra restrição que exige avaliação. Peça validação de um profissional habilitado quando houver limitações. O Vigor AI consulta regras locais para responder a perguntas sobre a ficha, esforço, trocas e retorno.
+- A ficha automática fica suspensa quando o usuário informa dor, lesão ou outra restrição que exige avaliação. Peça validação de um profissional habilitado quando houver limitações.
+
+## Vigor AI
+
+O chat usa WebLLM e WebGPU em um Web Worker, com respostas em português baseadas na ficha, nos equipamentos e nas séries registradas. O primeiro envio elegível inicia o carregamento do Qwen2.5 1,5B (cerca de 880 MB). Se houver limitação de GPU ou espaço, o app tenta o Qwen2.5 0,5B (cerca de 290 MB). O WebLLM grava os arquivos no armazenamento privado do navegador (OPFS onde disponível, com IndexedDB como alternativa). Quando o WebGPU está indisponível ou o carregamento falha, o assistente usa as regras locais de treino.
+
+O IndexedDB guarda as últimas 50 trocas, com limite local de 10 perguntas por dia para cada conta e 3 na demonstração. Mensagens e dados de treino são processados no aparelho. A opção **Limpar conversa** apaga o histórico local sem renovar a cota. O chat sugere mudanças que o atleta pode confirmar na ficha.
+
+Os testes de navegador simulam o carregamento e o streaming por padrão. Para testar o download real e a reabertura offline, defina `VIGOR_REAL_AI=1` em um ambiente com WebGPU e execute `pnpm run test:browser --project=chromium --headed -g "modelo real"` após o build.
 
 ## Supabase e autenticação
 
@@ -78,7 +86,7 @@ Ao entrar com a primeira conta, o app oferece a importação de dados locais ant
 | `src/model.ts`, `src/storage.ts`, `src/cloud.ts` e `src/useAccountData.ts` | Validação, IndexedDB por conta, armazenamento privado e sincronização versionada |
 | `src/AuthPage.tsx`, `src/useAccess.ts` e `src/AccountPanel.tsx` | Entrada, sessão real do Supabase, configuração e gerenciamento da conta |
 | `src/catalog.ts` e `src/training.ts` | Catálogo extensível, elegibilidade, montagem, execução e progressão |
-| `src/Recommend.tsx` | Assistente baseado em regras e histórico local |
+| `src/Recommend.tsx`, `src/vigorChat.ts`, `src/vigorContext.ts` e `src/vigorEngine*.ts` | Chat, contingência por regras, contexto de treino, histórico local e inferência em Web Worker |
 | `src/App.tsx` e páginas | Navegação, cadastro, registros, gráficos e treinamento ao vivo |
 | `public/` e `scripts/` | Manifesto, ícones, arte, cache offline e servidor de teste |
 | `supabase/` | Migração PostgreSQL, RLS, templates de e-mail e função de exclusão de conta |
