@@ -137,16 +137,23 @@ test('modelo real usa WebGPU e reabre a partir do cache offline', async ({ brows
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
     const prompt = page.getByRole('button', { name: 'Quando devo aumentar a carga?' })
     await prompt.click()
-    await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 270_000 })
-    await expect(page.locator('.ai-status')).toContainText('IA local pronta')
-    console.log(await page.locator('.ai-status strong').innerText())
+    const primaryReady = 'IA local pronta · ' + models[0].label
+    await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 300_000 })
+    await expect(page.locator('.ai-status strong')).toHaveText(primaryReady)
     await expect(page.getByRole('log').getByText('IA local', { exact: true })).toBeVisible({ timeout: 75_000 })
     await expect(page.getByRole('log').locator('.bubble').last()).toContainText(/carga|treino|técnica|peso|série/i)
+    const offlineRequests: string[] = []
+    context.on('request', (request) => {
+      const { hostname } = new URL(request.url())
+      if (hostname !== '127.0.0.1' && hostname !== 'localhost') offlineRequests.push(hostname)
+    })
     await context.setOffline(true)
     await openChat(page)
     await prompt.click()
     await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 75_000 })
-    await expect(page.locator('.ai-status')).toContainText('IA local pronta')
+    await expect(page.locator('.ai-status strong')).toHaveText(primaryReady)
     await expect(page.getByRole('log').getByText('IA local', { exact: true })).toHaveCount(2, { timeout: 90_000 })
+    await expect(page.getByRole('log').locator('.bubble').last()).toContainText(/carga|treino|técnica|peso|série/i)
+    expect(offlineRequests).toEqual([])
   } finally { await context.close() }
 })

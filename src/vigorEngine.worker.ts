@@ -1,5 +1,6 @@
 import { hasModelInCache, MLCEngine, prebuiltAppConfig } from '@mlc-ai/web-llm'
 import { classifyEngineError, EngineError, models, type WorkerRequest, type WorkerReply } from './vigorEngine'
+import { downloadModelWeight, isModelWeight } from './modelDownload'
 
 let engine: MLCEngine | undefined
 const send = (message: WorkerReply) => self.postMessage(message)
@@ -42,7 +43,24 @@ async function load(modelId: typeof models[number]['id']) {
       send({ type: 'progress', value, phase })
     },
   })
-  await engine.reload(modelId)
+  const originalFetch = globalThis.fetch
+  const fetcher = originalFetch.bind(globalThis)
+  let lastActivity = -Infinity
+  // WebLLM has no per-artifact fetch hook. Limit the adapter to weight URLs in this worker.
+  globalThis.fetch = (input, init) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (!isModelWeight(url)) return fetcher(input, init)
+    const request = new Request(input, init)
+    if (request.method !== 'GET' || request.headers.has('Range')) return fetcher(request)
+    return downloadModelWeight(request, fetcher, () => {
+      const now = performance.now()
+      if (now - lastActivity >= 2000) {
+        lastActivity = now
+        send({ type: 'activity' })
+      }
+    })
+  }
+  try { await engine.reload(modelId) } finally { globalThis.fetch = originalFetch }
 }
 
 self.addEventListener('message', async ({ data }: MessageEvent<WorkerRequest>) => {

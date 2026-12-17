@@ -12,6 +12,7 @@ export type WorkerRequest =
   | { type: 'generate'; messages: ChatCompletionMessageParam[] }
 export type WorkerReply =
   | { type: 'progress'; value: number; phase: 'download' | 'initialize' }
+  | { type: 'activity' }
   | { type: 'delta'; text: string }
   | { type: 'done' }
   | { type: 'error'; reason: Failure }
@@ -78,7 +79,7 @@ export class VigorEngine {
         else {
           if (data.type === 'progress' && data.phase === 'initialize') timeoutReason = 'engine'
           resetTimer()
-          progress(data)
+          if (data.type !== 'activity') progress(data)
         }
       }
       const crash = () => finish(new EngineError('engine'))
