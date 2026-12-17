@@ -7,7 +7,7 @@ import { createSnapshot, generatePlan, safeImportedSnapshot } from './training'
 import { downloadBackup, readBackup } from './storage'
 import { PageTitle } from './ui'
 
-export type Save = (data: Snapshot | null) => Promise<boolean>
+export type Save = (data: Snapshot | null | ((current: Snapshot) => Snapshot | undefined)) => Promise<boolean>
 const steps = ['Seus dados', 'Seu treino', 'Equipamentos', 'Privacidade'] as const
 const initial = {
   name: '', age: NaN, height: NaN, weight: NaN, goal: 'mass', level: 'beginner',

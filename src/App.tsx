@@ -45,8 +45,9 @@ function DemoEntrance({ open }: { open(): void }) {
 function DemoWorkspace({ close }: { close(): void }) {
   const [data, setData] = useState(createDemo)
   return <Workspace data={data} save={async (next) => {
-    if (!next?.profile.demo) return false
-    setData(next)
+    const proposed = typeof next === 'function' ? next(data) : next
+    if (!proposed?.profile.demo) return false
+    setData(proposed)
     return true
   }} demoExit={close} profile={<section className="panel form-panel">
     <h2>Perfil de demonstração</h2><p className="muted">Experimente os treinos e registros com os dados fictícios desta sessão.</p>
@@ -151,7 +152,7 @@ function Workspace({ data, save, accountId, demoExit, profile, cloudStatus, feed
         <Route path="progresso" element={<Progress data={data} />} />
         <Route path="progresso/corpo" element={<Body data={data} save={save} />} />
         <Route path="progresso/:id" element={<SummaryRoute data={data} />} />
-        <Route path="vigor-ai" element={<Recommend data={data} engine={engine} scope={appBase.pathname}
+        <Route path="vigor-ai" element={<Recommend data={data} save={save} engine={engine} scope={appBase.pathname}
           owner={accountId ? accountChatKey(accountId) : demoChatKey} limit={accountId ? 10 : 3} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

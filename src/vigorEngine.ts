@@ -5,10 +5,10 @@ export const models = [
   { id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', label: 'Qwen2.5 0,5B', download: 290_000_000 },
 ] as const
 type Model = typeof models[number]
-type Failure = 'unsupported' | 'hardware' | 'storage' | 'network' | 'offline' | 'cancelled' | 'engine'
+type Failure = 'unsupported' | 'hardware' | 'storage' | 'network' | 'offline' | 'cancelled' | 'engine' | 'cache-miss'
 
 export type WorkerRequest =
-  | { type: 'load'; model: Model['id'] }
+  | { type: 'load'; model: Model['id']; cacheOnly?: true }
   | { type: 'generate'; messages: ChatCompletionMessageParam[] }
 export type WorkerReply =
   | { type: 'progress'; value: number; phase: 'download' | 'initialize' }
@@ -107,24 +107,29 @@ export class VigorEngine {
     })
   }
 
-  async prepare(signal: AbortSignal, notify: (status: EngineStatus) => void, retry = false) {
+  async prepare(signal: AbortSignal, notify: (status: EngineStatus) => void, retry = false, cachedModel?: Model['id']) {
     const update = (status: EngineStatus) => { this.status = status; notify(status) }
     if (this.status.type === 'ready' || (this.status.type === 'rules' && !retry)) return this.status
     if (!this.supported()) {
       update({ type: 'rules', reason: 'unsupported' })
       return this.status
     }
-    for (const [index, model] of models.entries()) {
+    const ordered = cachedModel === models[1].id ? [models[1], models[0]] : models
+    for (const [index, model] of ordered.entries()) {
       update({ type: index ? 'alternate' : 'checking', model, value: 0 })
       try {
-        await this.request({ type: 'load', model: model.id }, signal, (message) => {
+        await this.request({ type: 'load', model: model.id, ...(cachedModel && { cacheOnly: true }) }, signal, (message) => {
           if (message.type === 'progress') update({ type: 'loading', model, value: message.value, phase: message.phase })
         })
         update({ type: 'ready', model })
         return this.status
       } catch (error) {
         const reason = classifyEngineError(error)
-        if (index === 0 && !signal.aborted && ['hardware', 'storage', 'offline'].includes(reason)) continue
+        if (index === 0 && !signal.aborted && ['hardware', 'storage', 'offline', 'cache-miss'].includes(reason)) continue
+        if (cachedModel) {
+          update({ type: 'idle' })
+          break
+        }
         update({ type: 'rules', reason })
       }
       break

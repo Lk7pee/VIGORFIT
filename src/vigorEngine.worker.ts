@@ -5,7 +5,7 @@ import { downloadModelWeight, isModelWeight } from './modelDownload'
 let engine: MLCEngine | undefined
 const send = (message: WorkerReply) => self.postMessage(message)
 
-async function load(modelId: typeof models[number]['id']) {
+async function load(modelId: typeof models[number]['id'], cacheOnly?: true) {
   const adapter = await (navigator as Navigator & {
     gpu?: { requestAdapter(): Promise<{ features: ReadonlySet<string> } | null> }
   }).gpu?.requestAdapter()
@@ -22,6 +22,7 @@ async function load(modelId: typeof models[number]['id']) {
   } as const
   const cached = await hasModelInCache(modelId, appConfig).catch(() => false)
   if (!cached) {
+    if (cacheOnly) throw new EngineError('cache-miss')
     if (navigator.onLine === false) throw new EngineError('offline')
     const estimate = await navigator.storage?.estimate?.().catch(() => undefined)
     if (estimate?.quota != null && estimate.usage != null && estimate.quota - estimate.usage < model.download) {
@@ -65,13 +66,13 @@ async function load(modelId: typeof models[number]['id']) {
 
 self.addEventListener('message', async ({ data }: MessageEvent<WorkerRequest>) => {
   try {
-    if (data.type === 'load') await load(data.model)
+    if (data.type === 'load') await load(data.model, data.cacheOnly)
     else {
       if (!engine) throw new EngineError('engine')
       const chunks = await engine.chat.completions.create({
         messages: data.messages,
         stream: true,
-        max_tokens: 300,
+        max_tokens: 112,
         temperature: 0.3,
       })
       for await (const chunk of chunks) {

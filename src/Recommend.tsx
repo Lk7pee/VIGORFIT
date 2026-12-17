@@ -8,11 +8,13 @@ import { equivalent, progression, trainingSummary } from './training'
 import { PageTitle } from './ui'
 import { chatRepository, messagesLeft, type ChatTurn } from './vigorChat'
 import { chatMessages, normalize, safetyQuestion } from './vigorContext'
-import { browserCanUseModel, type EngineStatus, type VigorEngine } from './vigorEngine'
+import { browserCanUseModel, models, type EngineStatus, type VigorEngine } from './vigorEngine'
+import type { Save } from './ProfilePage'
+import { applyTrainingCommand, parseTrainingCommand } from './vigorTrainingActions'
 
 const prompts = [
   'Como está minha evolução recente?', 'Qual exercício posso substituir?',
-  'Quando devo aumentar a carga?', 'Hoje estou cansado. Posso adaptar o treino?',
+  'Quando devo aumentar a carga?', 'Recalcule meu treino',
 ]
 
 export const localRecommendations: RecommendationService = {
@@ -62,11 +64,15 @@ const fallbackLabels = {
   offline: 'Conecte-se à internet para baixar os arquivos do modelo.',
   cancelled: 'A operação foi cancelada.',
   engine: 'O modelo encontrou um erro. Você pode tentar inicializá-lo novamente.',
+  'cache-miss': 'Prepare a IA para usar o modelo neste navegador.',
 }
 
-export function Recommend({ data, engine, scope, owner, limit }: {
-  data: Snapshot; engine: VigorEngine; scope: string; owner: string; limit: number
+const turnLabels = { ai: 'IA local', rules: 'Regras de treino', plan: 'Ficha de treino' }
+
+export function Recommend({ data, save, engine, scope, owner, limit }: {
+  data: Snapshot; save: Save; engine: VigorEngine; scope: string; owner: string; limit: number
 }) {
+  const modelKey = 'vigor-fit-ai:model:' + scope
   const repository = useMemo(() => chatRepository(scope, owner), [scope, owner])
   const [field, setField] = useState('')
   const [history, setHistory] = useState<Awaited<ReturnType<typeof repository.read>>>()
@@ -105,6 +111,34 @@ export function Recommend({ data, engine, scope, owner, limit }: {
       window.removeEventListener('focus', refresh)
     }
   }, [repository, reload])
+
+  useEffect(() => {
+    if (engine.status.type !== 'idle' || !browserCanUseModel() || operation.current) return
+    let preferred
+    try { preferred = models.find(({ id }) => id === localStorage.getItem(modelKey)) } catch { return }
+    if (!preferred) return
+    const control = new AbortController()
+    operation.current = control
+    setLoading(true)
+    const update = (next: EngineStatus) => { if (!control.signal.aborted) setStatus(next) }
+    void engine.prepare(control.signal, update, false, preferred.id).finally(() => {
+      if (operation.current === control) {
+        operation.current = null
+        setLoading(false)
+      }
+    })
+    return () => control.abort()
+  }, [engine, modelKey])
+
+  useEffect(() => {
+    if (status.type !== 'ready') return
+    try {
+      if (localStorage.getItem(modelKey) === status.model.id) return
+      localStorage.setItem(modelKey, status.model.id)
+    } catch { return }
+    void navigator.storage?.persist?.().catch(() => undefined)
+  }, [modelKey, status])
+
   useEffect(() => {
     const node = log.current
     if (node && atBottom.current) node.scrollTop = node.scrollHeight
@@ -142,7 +176,16 @@ export function Recommend({ data, engine, scope, owner, limit }: {
       atBottom.current = true
       let turn: ChatTurn = { question: text, reply: '', mode: 'rules' }
       setPending(turn)
-      if (!safetyQuestion(text)) {
+      const command = parseTrainingCommand(text)
+      if (command) {
+        let change: ReturnType<typeof applyTrainingCommand> | undefined
+        const applied = await save((latest) => {
+          change = applyTrainingCommand(latest, command)
+          return change.next
+        })
+        turn = { question: text, mode: 'plan', reply: change && (applied || !change.next) ? change.reply
+          : 'A ficha não foi salva. Tente novamente.' }
+      } else if (!safetyQuestion(text) && !data.profile.restrictions) {
         const next = await engine.prepare(signal, setStatus)
         if (next.type === 'ready') {
           try {
@@ -164,22 +207,24 @@ export function Recommend({ data, engine, scope, owner, limit }: {
     <PageTitle title="Vigor AI" subtitle="Seu treinador virtual para entender a ficha, acompanhar a evolução e planejar o próximo treino." />
     <section className="panel form-panel ai-panel">
       <div className="ai-intro"><span className="tile-icon violet"><Sparkles size={22} /></span><div><h2>Como posso ajudar com seu treino?</h2>
-        <p className="muted">As mensagens são processadas e guardadas neste navegador. A internet é usada pelo chat para baixar os arquivos quando necessário. O modelo principal ocupa cerca de 880 MB e o mais leve, 290 MB.</p></div></div>
+        <p className="muted">Pergunte sobre seu treino ou peça uma alteração na ficha. As mensagens ficam neste navegador.</p></div></div>
       <div className="ai-status">
         <div role="status">
-          {status.type === 'idle' && <strong>IA local disponível para inicialização</strong>}
+          {status.type === 'idle' && <><strong>IA local</strong><p>A primeira preparação usa internet. Depois, o mesmo navegador reutiliza o modelo guardado.</p></>}
           {status.type === 'ready' && <strong>IA local pronta · {status.model.label}</strong>}
           {status.type === 'rules' && <><strong>Modo de contingência · regras de treino</strong><p>{fallbackLabels[status.reason]}</p></>}
           {status.type === 'checking' && <strong>Verificando dispositivo e cache</strong>}
           {status.type === 'alternate' && <strong>Tentando o modelo mais leve · {status.model.label}</strong>}
           {status.type === 'loading' && <strong>{status.phase === 'download' ? 'Baixando' : 'Inicializando'} {status.model.label}</strong>}
         </div>
+        {status.type === 'idle' && <button className="button outline" disabled={loading}
+          onClick={() => void run(async (signal) => { await engine.prepare(signal, setStatus) })}>Preparar IA neste dispositivo</button>}
         {status.type === 'loading' && <progress aria-label="Progresso do modelo" max={100} value={status.value || undefined} />}
         {preparing && <button className="button outline" onClick={() => operation.current?.abort()}>Cancelar carregamento</button>}
         {status.type === 'rules' && status.reason !== 'unsupported' && <button className="button outline" disabled={loading}
           onClick={() => void run(async (signal) => { await engine.prepare(signal, setStatus, true) })}>Tentar carregar a IA novamente</button>}
       </div>
-      {error && <div className="notice error" role="alert">{error} {!history && <button className="button outline" onClick={() => setReload((value) => value + 1)}>Reabrir histórico</button>}</div>}
+      {error && <div className="notice error" role="alert">{error} {!history && <button className="button outline" disabled={loading} onClick={() => setReload((value) => value + 1)}>Reabrir histórico</button>}</div>}
       <div className="actions prompts">{prompts.map((prompt) => <button key={prompt} className="button outline" disabled={!canSend} onClick={() => send(prompt)}>{prompt}</button>)}</div>
       <div className="messages" ref={log} onScroll={(event) => {
         const node = event.currentTarget
@@ -187,7 +232,7 @@ export function Recommend({ data, engine, scope, owner, limit }: {
       }}>
         <div className="chat-log" role="log" aria-label="Conversa com Vigor AI">{history?.turns.map((turn, index) => <div className="exchange" key={index}>
           <p className="bubble user">{turn.question}</p>
-          <div className="bubble"><small>{turn.mode === 'ai' ? 'IA local' : 'Regras de treino'}</small><p>{turn.reply}</p></div>
+          <div className="bubble"><small>{turnLabels[turn.mode]}</small><p>{turn.reply}</p></div>
         </div>)}</div>
         {pending && <div className="exchange">
           <p className="bubble user">{pending.question}</p>
