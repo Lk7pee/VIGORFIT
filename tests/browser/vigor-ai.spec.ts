@@ -4,6 +4,7 @@ import { models } from '../../src/vigorEngine'
 async function openChat(page: Page) {
   await page.goto('./')
   await page.getByRole('link', { name: /modo demonstração/ }).click()
+  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
   await page.getByRole('link', { name: 'Vigor AI' }).click()
   await expect(page.getByText(/de 3 mensagens disponíveis hoje|Limite diário atingido/)).toBeVisible()
 }
@@ -36,11 +37,46 @@ test('modo de regras mantém conversa e limite ao reabrir, inclusive após limpa
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
 
+test('o chat salva a ficha quando recebe um pedido direto', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { configurable: true, value: undefined }))
+  await openChat(page)
+  const input = page.getByRole('textbox', { name: 'Sua pergunta' })
+  await input.fill('Ajuste meu treino para 2 dias por semana e 30 minutos')
+  await input.press('Enter')
+  await expect(page.getByRole('log')).toContainText('Atualizei sua ficha para 2 treinos por semana')
+  await page.getByRole('link', { name: 'Treinos', exact: true }).click()
+  await expect(page.getByRole('heading', { name: /^Corpo inteiro [A-Z]$/i })).toHaveCount(2)
+})
+
 test.describe('worker simulado, sem pesos de modelo', () => {
   test.use({ serviceWorkers: 'block' })
 
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: {} }))
+  })
+
+  test('reabre o modelo preparado automaticamente, com instrução de usar somente o cache', async ({ page }) => {
+    let attempts = 0
+    await page.route('**/assets/vigorEngine.worker-*.js', (route) => {
+      const shouldUseCache = ++attempts > 1
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: `self.onmessage = ({ data }) => postMessage(data.type === 'load'
+          && Boolean(data.cacheOnly) === ${shouldUseCache}
+          ? { type: 'done' } : { type: 'error', reason: 'engine' })`,
+      })
+    })
+    await openChat(page)
+    expect(attempts).toBe(0)
+    await page.getByRole('button', { name: 'Preparar IA neste dispositivo' }).click()
+    const ready = page.getByText('IA local pronta · Qwen2.5 1,5B', { exact: true })
+    await expect(ready).toBeVisible()
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('vigor-fit-ai:model:' + new URL('.', document.baseURI).pathname)))
+      .toBe(models[0].id)
+    await openChat(page)
+    await expect(ready).toBeVisible()
+    expect(attempts).toBe(2)
+    await expect(page.getByText('3 de 3 mensagens disponíveis hoje')).toBeVisible()
   })
 
   test('carrega sob demanda no caminho do GitHub Pages, adapta a GPU e mostra streaming em português', async ({ page }) => {

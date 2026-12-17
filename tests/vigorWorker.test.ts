@@ -82,6 +82,13 @@ test('worker usa cache do WebLLM offline e repassa tokens em streaming', async (
   ])
 })
 
+test('verificação para reabrir a IA não inicia um download quando o cache está vazio', async () => {
+  const worker = await start()
+  await worker.send({ type: 'load', model: models[0].id, cacheOnly: true })
+  expect(worker.messages).toEqual([{ type: 'error', reason: 'cache-miss' }])
+  expect(webllm.reload).not.toHaveBeenCalled()
+})
+
 test('distingue o avanço do download da inicialização na GPU', async () => {
   const worker = await start({ opfs: true })
   webllm.configure.mockImplementationOnce(({ initProgressCallback }) => {

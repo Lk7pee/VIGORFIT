@@ -1,6 +1,6 @@
 import { indexedRecords } from './storage'
 
-export type ChatTurn = { question: string; reply: string; mode: 'ai' | 'rules' }
+export type ChatTurn = { question: string; reply: string; mode: 'ai' | 'rules' | 'plan' }
 type ChatState = { turns: ChatTurn[]; day: string; used: number; epoch: number; deleted?: true }
 
 const empty: ChatState = { turns: [], day: '', used: 0, epoch: 0 }

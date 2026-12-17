@@ -135,13 +135,16 @@ export function useAccountData(uid: string, online: boolean) {
     return () => { window.clearTimeout(timer); window.clearInterval(interval); window.removeEventListener('focus', sync) }
   }, [online, pending, reconcile])
 
-  const save = useCallback(async (next: Snapshot | null) => {
+  const save = useCallback(async (next: Snapshot | null | ((current: Snapshot) => Snapshot | undefined)) => {
     if (writing.current || !current.current.data) return false
     writing.current = true
     setStorageError('')
     try {
       const before = current.current
-      const validated = next ? safeSnapshot.parse(next) : null
+      const snapshot = before.data?.data
+      const proposed = typeof next === 'function' ? snapshot && next(snapshot) : next
+      if (proposed === undefined || (typeof next === 'function' && !proposed)) return false
+      const validated = proposed ? safeSnapshot.parse(proposed) : null
       await store({ ...before.data!, data: validated, pending: true }, before)
       return true
     } catch (error) {
