@@ -4,6 +4,7 @@ import { models } from '../../src/vigorEngine'
 async function openChat(page: Page) {
   await page.goto('./')
   await page.getByRole('link', { name: /modo demonstração/ }).click()
+  await expect(page.getByRole('heading', { name: /Olá, atleta/ })).toBeVisible()
   await page.getByRole('link', { name: 'Vigor AI' }).click()
   await expect(page.getByText(/de 3 mensagens disponíveis hoje|Limite diário atingido/)).toBeVisible()
 }
