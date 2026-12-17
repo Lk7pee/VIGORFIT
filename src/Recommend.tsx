@@ -92,23 +92,24 @@ export function Recommend({ data, save, engine, scope, owner, limit }: {
 
   useEffect(() => {
     let alive = true
-    const refresh = async () => {
+    const refresh = async (initial = false) => {
       try {
         const state = await repository.read()
-        if (alive && !operation.current) { setHistory(state); setError('') }
+        if (alive && (initial || !operation.current)) { setHistory(state); setError('') }
       } catch {
         if (alive) setError('O histórico local está indisponível. Verifique se o navegador permite o armazenamento.')
       }
     }
-    void refresh()
-    const timer = window.setInterval(refresh, 60_000)
-    window.addEventListener('focus', refresh)
+    void refresh(true)
+    const sync = () => void refresh()
+    const timer = window.setInterval(sync, 60_000)
+    window.addEventListener('focus', sync)
     return () => {
       alive = false
       operation.current?.abort()
       operation.current = null
       window.clearInterval(timer)
-      window.removeEventListener('focus', refresh)
+      window.removeEventListener('focus', sync)
     }
   }, [repository, reload])
 
