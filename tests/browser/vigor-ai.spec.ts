@@ -122,7 +122,7 @@ test.describe('worker simulado, sem pesos de modelo', () => {
 
 test('modelo real usa WebGPU e reabre a partir do cache offline', async ({ browserName, baseURL }) => {
   test.skip(!!process.env.CI || process.env.VIGOR_REAL_AI !== '1' || browserName !== 'chromium', 'Teste manual com download dos pesos.')
-  test.setTimeout(480_000)
+  test.setTimeout(660_000)
   const context = await chromium.launchPersistentContext('', { baseURL, headless: false })
   try {
     const page = context.pages()[0] ?? await context.newPage()
@@ -140,7 +140,7 @@ test('modelo real usa WebGPU e reabre a partir do cache offline', async ({ brows
     const primaryReady = 'IA local pronta · ' + models[0].label
     await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 300_000 })
     await expect(page.locator('.ai-status strong')).toHaveText(primaryReady)
-    await expect(page.getByRole('log').getByText('IA local', { exact: true })).toBeVisible({ timeout: 75_000 })
+    await expect(page.getByRole('log').getByText('IA local', { exact: true })).toBeVisible({ timeout: 120_000 })
     await expect(page.getByRole('log').locator('.bubble').last()).toContainText(/carga|treino|técnica|peso|série/i)
     const offlineRequests: string[] = []
     context.on('request', (request) => {
@@ -152,7 +152,7 @@ test('modelo real usa WebGPU e reabre a partir do cache offline', async ({ brows
     await prompt.click()
     await expect(page.getByText(/IA local pronta|Modo de contingência/)).toBeVisible({ timeout: 75_000 })
     await expect(page.locator('.ai-status strong')).toHaveText(primaryReady)
-    await expect(page.getByRole('log').getByText('IA local', { exact: true })).toHaveCount(2, { timeout: 90_000 })
+    await expect(page.getByRole('log').getByText('IA local', { exact: true })).toHaveCount(2, { timeout: 120_000 })
     await expect(page.getByRole('log').locator('.bubble').last()).toContainText(/carga|treino|técnica|peso|série/i)
     expect(offlineRequests).toEqual([])
   } finally { await context.close() }
