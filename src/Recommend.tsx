@@ -10,7 +10,7 @@ import { chatRepository, messagesLeft, type ChatTurn } from './vigorChat'
 import { chatMessages, normalize, safetyQuestion } from './vigorContext'
 import { browserCanUseModel, models, type EngineStatus, type VigorEngine } from './vigorEngine'
 import type { Save } from './ProfilePage'
-import { applyTrainingCommand, parseTrainingCommand } from './vigorTrainingActions'
+import { applyTrainingCommand, equipmentPreference, parseTrainingCommand } from './vigorTrainingActions'
 
 const prompts = [
   'Como está minha evolução recente?', 'Qual exercício posso substituir?',
@@ -24,6 +24,10 @@ export const localRecommendations: RecommendationService = {
     const planned = workout?.exercises ?? []
     if (data.profile.restrictions || safetyQuestion(text)) {
       return 'Se houver dor ou outra limitação, interrompa o movimento que a provoca e procure um profissional habilitado para avaliar o retorno. Você pode atualizar suas restrições no perfil.'
+    }
+    const preference = equipmentPreference(question)
+    if (preference) {
+      return 'Posso aplicar essa preferência na ficha. Envie um pedido direto, como “Evite halteres e priorize máquinas”.'
     }
     if (/cans|fadig|exaus/.test(text)) {
       return workout ? `Hoje você tem ${workout.name}. Se o cansaço estiver acima do habitual, adie a sessão ou reduza séries e carga. Mantenha a amplitude em que consegue controlar o movimento e registre o esforço após cada série.`
@@ -186,7 +190,7 @@ export function Recommend({ data, save, engine, scope, owner, limit }: {
         })
         turn = { question: text, mode: 'plan', reply: change && (applied || !change.next) ? change.reply
           : 'A ficha não foi salva. Tente novamente.' }
-      } else if (!safetyQuestion(text) && !data.profile.restrictions) {
+      } else if (!safetyQuestion(text) && !data.profile.restrictions && !equipmentPreference(text)) {
         const next = await engine.prepare(signal, setStatus)
         if (next.type === 'ready') {
           try {

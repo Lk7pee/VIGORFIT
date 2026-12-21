@@ -48,6 +48,18 @@ test('o chat salva a ficha quando recebe um pedido direto', async ({ page }) => 
   await expect(page.getByRole('heading', { name: /^Corpo inteiro [A-Z]$/i })).toHaveCount(2)
 })
 
+test('aplica a preferência por máquinas usando a linguagem natural da captura, inclusive no modo de regras', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { configurable: true, value: undefined }))
+  await openChat(page)
+  const input = page.getByRole('textbox', { name: 'Sua pergunta' })
+  await input.fill('Gostaria que substituísse alguns treinos evite colocar com Halters sempre foque mais em máquinas')
+  await input.press('Enter')
+  await expect(page.getByRole('log')).toContainText('Retirei os halteres. Priorizei as máquinas disponíveis.')
+  await page.getByRole('link', { name: 'Treinos', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Seus treinos' })).toBeVisible()
+  await expect(page.locator('main .workout-card summary strong').filter({ hasText: /halter/i })).toHaveCount(0)
+})
+
 test.describe('worker simulado, sem pesos de modelo', () => {
   test.use({ serviceWorkers: 'block' })
 

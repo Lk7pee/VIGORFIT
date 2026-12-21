@@ -84,6 +84,22 @@ test('PWA recarrega offline e não inicia a demonstração automaticamente', asy
   await expect(page.getByRole('log')).toContainText('técnica')
 })
 
+test('PWA busca o HTML publicado quando a navegação está online', async ({ page }) => {
+  await enterDemo(page)
+  const scope = await activeScope(page)
+  await page.evaluate(async (url) => {
+    const cacheName = (await caches.keys()).find((name) => name.startsWith('vigor-fit:' + url + ':'))
+    if (!cacheName) throw new Error('Cache do aplicativo indisponível')
+    const cache = await caches.open(cacheName)
+    await cache.put(new URL('index.html', url).href, new Response('<h1>Versão antiga do aplicativo</h1>', {
+      headers: { 'Content-Type': 'text/html' },
+    }))
+  }, scope)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: /Seu treino.*Sua evolução.*Seu ritmo/ })).toBeVisible()
+  await expect(page.getByText('Versão antiga do aplicativo')).toHaveCount(0)
+})
+
 test('cardio, mobilidade, calendário e medidas com foto opcional', async ({ page }) => {
   await enterDemo(page)
   await page.getByRole('link', { name: /CONDICIONAMENTO Cardio/ }).click()
