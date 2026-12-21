@@ -62,4 +62,5 @@ test('não ativa máquinas sem estoque cadastrado e não altera preferências em
   expect(parseTrainingCommand('Gostaria de saber como evitar halteres')).toBeUndefined()
   expect(parseTrainingCommand('Você pode me explicar como priorizar máquinas?')).toBeUndefined()
   expect(parseTrainingCommand('Quero manter meu treino, não quero retirar os halteres')).toBeUndefined()
+  expect(parseTrainingCommand('Não quero ficar sem halteres')).toBeUndefined()
 })

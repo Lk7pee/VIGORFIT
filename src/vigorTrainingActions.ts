@@ -17,6 +17,7 @@ export function equipmentPreference(question: string): EquipmentPreference | und
   const text = normalize(question)
   const avoidDumbbells = /\b(?:evit(?:e|ar)|sem|nao (?:use|usar|quero|utilize|utilizar|coloque)|retir(?:e|ar)|remov(?:a|er))\b[^.!?]{0,45}\bhalter(?:es|s)?\b/.test(text)
     && !/\bnao\s+(?:quero\s+)?(?:evit(?:e|ar)|retir(?:e|ar)|remov(?:a|er))\b[^.!?]{0,45}\bhalter(?:es|s)?\b/.test(text)
+    && !/\bnao\s+(?:quero|pretendo)\b[^.!?]{0,40}\b(?:sem|parar de usar|deixar de usar)\b[^.!?]{0,20}\bhalter(?:es|s)?\b/.test(text)
   const prioritizeMachines = /\b(?:prioriz(?:e|ar|o)|prefir(?:a|o)|foqu(?:e|em)|foc(?:ar|o))\b[^.!?]{0,35}\bmaquinas?\b/.test(text)
     && !/\bnao\s+(?:quero\s+)?(?:prioriz(?:e|ar|o)|prefir(?:a|o)|foqu(?:e|em)|foc(?:ar|o))\b[^.!?]{0,35}\bmaquinas?\b/.test(text)
   if (avoidDumbbells || prioritizeMachines) return { avoidDumbbells, prioritizeMachines }
