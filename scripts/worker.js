@@ -25,7 +25,17 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return
   if (request.mode === 'navigate') {
-    event.respondWith(caches.open(key).then(async (cache) => await cache.match(index) ?? fetch(request)))
+    event.respondWith((async () => {
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 4000)
+      try {
+        const response = await fetch(request, { cache: 'no-cache', signal: controller.signal })
+        if (response.ok) return response
+      } catch { /* The current app shell remains available offline. */ }
+      finally { clearTimeout(timeout) }
+      const cache = await caches.open(key)
+      return await cache.match(index) ?? new Response('Vigor Fit indisponível offline.', { status: 503 })
+    })())
   } else if (assetUrls.has(request.url)) {
     event.respondWith(caches.open(key).then(async (cache) => await cache.match(request) ?? fetch(request)))
   } else if (lazyUrls.has(request.url)) {

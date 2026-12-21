@@ -107,7 +107,8 @@ export function generatePlan(profile: Profile, history: Session[] = []): Plan {
             + (profile.functional && item.equipment === 'bodyweight' ? -2 : 0)
           return score(a) - score(b)
         })
-      const item = group[i % 2 && group.length > 1 && group[0].pattern === group[1].pattern ? 1 : 0]
+      const item = group[i % 2 && group.length > 1 && group[0].pattern === group[1].pattern
+        && group[0].equipment === group[1].equipment ? 1 : 0]
       if (!item) return []
       used.add(item.pattern)
       return [{ exerciseId: item.id, sets, min, max, reserve, rest }]

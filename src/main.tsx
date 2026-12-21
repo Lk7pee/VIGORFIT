@@ -11,6 +11,7 @@ createRoot(document.getElementById('root')!).render(<HashRouter><App /></HashRou
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const workerUrl = new URL('sw.js', document.baseURI)
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register(workerUrl).catch((error: unknown) => console.warn('Modo offline indisponível', error))
+    void navigator.serviceWorker.register(workerUrl, { updateViaCache: 'none' })
+      .catch((error: unknown) => console.warn('Modo offline indisponível', error))
   })
 }
